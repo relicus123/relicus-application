@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   scrollContent: {
-    paddingBottom: 36,
+    paddingBottom: 130,
   },
 
   /* 1. Header Styles */

@@ -5,7 +5,7 @@ import { twMerge } from "tailwind-merge";
 
 interface BentoCardBaseProps {
   children: React.ReactNode;
-  variant?: "primary" | "secondary" | "elevated" | "accent" | "flat";
+  variant?: "primary" | "secondary" | "elevated" | "accent" | "flat" | "glass" | "glass-dark";
   rounded?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl";
   padding?: "none" | "sm" | "md" | "lg" | "xl";
   className?: string;
@@ -81,11 +81,13 @@ export function BentoCardPressable({
 
 function getBentoClasses({ variant, rounded, padding, className, hasShadow }: any) {
   const variantClasses = {
-    primary: "bg-surface-primary border border-border-subtle",
-    secondary: "bg-bg-secondary border border-transparent",
-    elevated: "bg-surface-elevated",
-    accent: "bg-accent-primary border border-transparent",
-    flat: "bg-surface-primary border border-border-subtle",
+    primary: "bg-white/90 border border-white/80 shadow-xs",
+    secondary: "bg-surface-secondary/70 border border-border-subtle/60",
+    elevated: "bg-white border border-white/90 shadow-md",
+    accent: "bg-primary text-white border border-primary/20",
+    flat: "bg-white border border-border-subtle",
+    glass: "bg-white/85 border border-white/80 shadow-md",
+    "glass-dark": "bg-slate-900/90 border border-white/10 shadow-lg",
   };
 
   const roundedClasses = {

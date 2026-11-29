@@ -25,6 +25,7 @@ import { useCoachingStore } from "../../store/coaching.store";
 import { useAuthStore } from "../../store/auth.store";
 import { Typography } from "../../components/Typography";
 import { BentoCard } from "../../components/BentoCard";
+import { CategoryCardSkeleton } from "../../components/Skeleton";
 import { toTitleCase } from "../../constants/coaching/examFormatter";
 
 export default function LearningScreen() {
@@ -141,14 +142,15 @@ export default function LearningScreen() {
 
       {/* Main Categories & Exams List */}
       <ScrollView
-        contentContainerStyle={{ padding: 20, paddingBottom: 48 }}
+        contentContainerStyle={{ padding: 20, paddingBottom: 130 }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#1C4966" />}
       >
         {isLoading && categories.length === 0 ? (
-          <View className="py-12 items-center">
-            <ActivityIndicator size="large" color="#1C4966" />
-            <Typography color="secondary" className="mt-4 text-sm">Loading Categories...</Typography>
+          <View className="gap-3.5">
+            <CategoryCardSkeleton />
+            <CategoryCardSkeleton />
+            <CategoryCardSkeleton />
           </View>
         ) : visibleCategories.length === 0 ? (
           <View className="py-12 items-center px-4">
@@ -170,7 +172,7 @@ export default function LearningScreen() {
                   animate={{ opacity: 1, translateY: 0 }}
                   transition={{ delay: index * 50 }}
                 >
-                  <BentoCard variant="primary" padding="none" className="overflow-hidden border border-border-subtle bg-white shadow-xs">
+                  <BentoCard variant="glass" rounded="3xl" padding="none" className="overflow-hidden border border-white/80 shadow-md">
                     {/* Category Accordion Header */}
                     <TouchableOpacity
                       activeOpacity={0.85}

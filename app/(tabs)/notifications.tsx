@@ -312,9 +312,9 @@ export default function NotificationsScreen() {
       {/* =================================================================== */}
       <View className="bg-white border-b border-[#E5EDF2] pb-3 pt-2">
         <SafeAreaView edges={["top"]}>
-          <View className="px-5 pt-2 flex-row items-center justify-between">
+          <View className="px-4 pt-2 flex-row items-center justify-between">
             {/* Left: Back Button + Title */}
-            <View className="flex-row items-center gap-3">
+            <View className="flex-row items-center gap-2.5 flex-1 mr-2">
               <TouchableOpacity
                 activeOpacity={0.7}
                 onPress={() => {
@@ -324,41 +324,41 @@ export default function NotificationsScreen() {
                     router.replace("/(tabs)/home");
                   }
                 }}
-                className="w-10 h-10 rounded-full bg-[#F1F5F9] items-center justify-center border border-[#E2E8F0]"
+                className="w-9 h-9 rounded-full bg-[#F1F5F9] items-center justify-center border border-[#E2E8F0] shrink-0"
                 accessibilityLabel="Go Back"
               >
-                <ArrowLeft size={20} color="#172F3D" strokeWidth={2.4} />
+                <ArrowLeft size={18} color="#172F3D" strokeWidth={2.4} />
               </TouchableOpacity>
 
-              <View>
-                <View className="flex-row items-center gap-2">
-                  <Typography variant="heading" weight="bold" className="text-xl text-[#172F3D]">
+              <View className="flex-1">
+                <View className="flex-row items-center gap-1.5 flex-wrap">
+                  <Typography variant="heading" weight="bold" className="text-lg text-[#172F3D]">
                     Notifications
                   </Typography>
                   {unreadCount > 0 && (
                     <View className="bg-[#1C4966] px-2 py-0.5 rounded-full">
-                      <Text className="text-[11px] font-bold text-white">
+                      <Text className="text-[10px] font-bold text-white">
                         {unreadCount}
                       </Text>
                     </View>
                   )}
                 </View>
-                <Typography variant="caption" className="text-xs text-[#71818B]">
-                  Stay updated with exams, classes & alerts
+                <Typography variant="caption" numberOfLines={1} className="text-[11px] text-[#71818B]">
+                  Stay updated with exams & alerts
                 </Typography>
               </View>
             </View>
 
             {/* Right: Actions (Read All & Clear All) */}
-            <View className="flex-row items-center gap-1.5">
+            <View className="flex-row items-center gap-1 shrink-0">
               {unreadCount > 0 && (
                 <TouchableOpacity
                   activeOpacity={0.75}
                   onPress={markAllAsRead}
-                  className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EDF5F8] border border-[#DCE5EA]"
+                  className="flex-row items-center gap-1 px-2 py-1 rounded-lg bg-[#EDF5F8] border border-[#DCE5EA]"
                 >
-                  <CheckCheck size={13} color="#1C4966" strokeWidth={2.4} />
-                  <Text className="text-xs font-bold text-[#1C4966]">
+                  <CheckCheck size={12} color="#1C4966" strokeWidth={2.4} />
+                  <Text className="text-[11px] font-bold text-[#1C4966]">
                     Read All
                   </Text>
                 </TouchableOpacity>
@@ -368,11 +368,11 @@ export default function NotificationsScreen() {
                 <TouchableOpacity
                   activeOpacity={0.75}
                   onPress={handleClearAll}
-                  className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FEE2E2]/60 border border-[#FECACA]"
+                  className="flex-row items-center gap-1 px-2 py-1 rounded-lg bg-[#FEE2E2]/70 border border-[#FECACA]"
                   accessibilityLabel="Clear All Notifications"
                 >
-                  <Trash2 size={13} color="#DC2626" strokeWidth={2.2} />
-                  <Text className="text-xs font-bold text-[#DC2626]">
+                  <Trash2 size={12} color="#DC2626" strokeWidth={2.2} />
+                  <Text className="text-[11px] font-bold text-[#DC2626]">
                     Clear All
                   </Text>
                 </TouchableOpacity>

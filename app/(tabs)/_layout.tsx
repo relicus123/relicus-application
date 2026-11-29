@@ -1,8 +1,9 @@
 import React, { useEffect } from "react";
 import { Tabs, useRouter } from "expo-router";
 import { Home, Sparkles, GraduationCap, Compass, User } from "lucide-react-native";
-import { Platform, View } from "react-native";
+import { Platform, View, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BlurView } from "expo-blur";
 import { useAuthStore } from "../../store/auth.store";
 
 export default function TabLayout() {
@@ -11,7 +12,7 @@ export default function TabLayout() {
   const currentUser = useAuthStore((s) => s.currentUser);
   const isHydrated = useAuthStore((s) => s.isHydrated);
 
-  const bottomInset = insets.bottom > 0 ? insets.bottom : (Platform.OS === 'ios' ? 24 : 8);
+  const bottomInset = insets.bottom > 0 ? insets.bottom : (Platform.OS === 'ios' ? 20 : 12);
 
   useEffect(() => {
     if (isHydrated && !currentUser) {
@@ -24,25 +25,56 @@ export default function TabLayout() {
       backBehavior="history"
       screenOptions={{
         tabBarActiveTintColor: "#1C4966",
-        tabBarInactiveTintColor: "#71818B",
+        tabBarInactiveTintColor: "#87959D",
         headerShown: false,
+        tabBarBackground: () => (
+          Platform.OS === "ios" ? (
+            <BlurView
+              intensity={80}
+              tint="light"
+              style={[StyleSheet.absoluteFill, { borderRadius: 32, overflow: "hidden" }]}
+            />
+          ) : (
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundColor: "rgba(255, 255, 255, 0.92)",
+                  borderRadius: 32,
+                },
+              ]}
+            />
+          )
+        ),
         tabBarStyle: {
-          backgroundColor: "#FFFFFF",
-          borderTopWidth: 1,
-          borderTopColor: "#DCE5EA",
-          height: 56 + bottomInset,
-          paddingBottom: bottomInset,
-          paddingTop: 6,
-          elevation: 8,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.05,
-          shadowRadius: 8,
+          position: "absolute",
+          bottom: bottomInset,
+          left: 16,
+          right: 16,
+          height: 64,
+          borderRadius: 32,
+          borderWidth: 1.5,
+          borderColor: "rgba(255, 255, 255, 0.8)",
+          backgroundColor: Platform.OS === "ios" ? "transparent" : "rgba(255, 255, 255, 0.92)",
+          paddingBottom: 0,
+          paddingTop: 0,
+          elevation: 12,
+          shadowColor: "#0F283C",
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.12,
+          shadowRadius: 16,
+        },
+        tabBarItemStyle: {
+          height: 64,
+          justifyContent: "center",
+          alignItems: "center",
+          paddingVertical: 8,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: "600",
+          fontSize: 10,
+          fontWeight: "700",
           marginTop: 2,
+          letterSpacing: -0.2,
         },
       }}
     >
@@ -51,8 +83,8 @@ export default function TabLayout() {
         options={{
           title: "Home",
           tabBarIcon: ({ color, focused }) => (
-            <View style={{ alignItems: "center" }}>
-              <Home color={color} size={22} strokeWidth={focused ? 2.5 : 2} />
+            <View className={focused ? "bg-primary/10 px-3.5 py-1 rounded-2xl items-center justify-center border border-primary/20 shadow-2xs" : "items-center justify-center py-1"}>
+              <Home color={focused ? "#1C4966" : color} size={21} fill={focused ? "#1C4966" : "none"} strokeWidth={focused ? 2 : 1.8} />
             </View>
           ),
         }}
@@ -63,7 +95,9 @@ export default function TabLayout() {
           href: null,
           title: "Skill Academy",
           tabBarIcon: ({ color, focused }) => (
-            <Sparkles color={color} size={22} strokeWidth={focused ? 2.5 : 2} />
+            <View className={focused ? "bg-primary/10 px-3.5 py-1 rounded-2xl items-center justify-center border border-primary/20 shadow-2xs" : "items-center justify-center py-1"}>
+              <Sparkles color={focused ? "#1C4966" : color} size={21} fill={focused ? "#1C4966" : "none"} strokeWidth={focused ? 2 : 1.8} />
+            </View>
           ),
         }}
       />
@@ -72,7 +106,9 @@ export default function TabLayout() {
         options={{
           title: "Coaching",
           tabBarIcon: ({ color, focused }) => (
-            <GraduationCap color={color} size={22} strokeWidth={focused ? 2.5 : 2} />
+            <View className={focused ? "bg-primary/10 px-3.5 py-1 rounded-2xl items-center justify-center border border-primary/20 shadow-2xs" : "items-center justify-center py-1"}>
+              <GraduationCap color={focused ? "#1C4966" : color} size={22} fill={focused ? "#1C4966" : "none"} strokeWidth={focused ? 2 : 1.8} />
+            </View>
           ),
         }}
       />
@@ -82,7 +118,9 @@ export default function TabLayout() {
           href: null,
           title: "Know Next",
           tabBarIcon: ({ color, focused }) => (
-            <Compass color={color} size={22} strokeWidth={focused ? 2.5 : 2} />
+            <View className={focused ? "bg-primary/10 px-3.5 py-1 rounded-2xl items-center justify-center border border-primary/20 shadow-2xs" : "items-center justify-center py-1"}>
+              <Compass color={focused ? "#1C4966" : color} size={21} fill={focused ? "#1C4966" : "none"} strokeWidth={focused ? 2 : 1.8} />
+            </View>
           ),
         }}
       />
@@ -91,7 +129,9 @@ export default function TabLayout() {
         options={{
           title: "Profile",
           tabBarIcon: ({ color, focused }) => (
-            <User color={color} size={22} strokeWidth={focused ? 2.5 : 2} />
+            <View className={focused ? "bg-primary/10 px-3.5 py-1 rounded-2xl items-center justify-center border border-primary/20 shadow-2xs" : "items-center justify-center py-1"}>
+              <User color={focused ? "#1C4966" : color} size={21} fill={focused ? "#1C4966" : "none"} strokeWidth={focused ? 2 : 1.8} />
+            </View>
           ),
         }}
       />

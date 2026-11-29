@@ -51,6 +51,7 @@ import { supabase } from "../../lib/supabase";
 import { Typography } from "../../components/Typography";
 import { BentoCard, BentoCardPressable } from "../../components/BentoCard";
 import { Button } from "../../components/Button";
+import { Skeleton, ChapterCardSkeleton, MockTestSkeleton } from "../../components/Skeleton";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import * as ScreenCapture from "expo-screen-capture";
@@ -539,9 +540,28 @@ export default function CoachingDashboard() {
 
   if (loading) {
     return (
-      <View className="flex-1 bg-surface-primary justify-center items-center">
-        <ActivityIndicator size="large" color="#1C4966" />
-        <Typography color="secondary" className="mt-4 text-sm">Loading Preparation Hub...</Typography>
+      <View className="flex-1 bg-surface-primary">
+        <View className="px-6 pb-5 pt-3 bg-white border-b border-border-subtle/80 gap-3">
+          <SafeAreaView edges={["top"]}>
+            <View className="flex-row items-center gap-3.5 mb-2">
+              <Skeleton width={40} height={40} borderRadius={20} />
+              <View className="flex-1 gap-1.5">
+                <Skeleton width={80} height={16} borderRadius={6} />
+                <Skeleton width="60%" height={22} borderRadius={8} />
+              </View>
+            </View>
+            <View className="flex-row gap-2 mt-2">
+              <Skeleton width={110} height={32} borderRadius={12} />
+              <Skeleton width={130} height={32} borderRadius={12} />
+              <Skeleton width={120} height={32} borderRadius={12} />
+            </View>
+          </SafeAreaView>
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
+          <ChapterCardSkeleton />
+          <ChapterCardSkeleton />
+          <MockTestSkeleton />
+        </ScrollView>
       </View>
     );
   }
@@ -723,7 +743,7 @@ export default function CoachingDashboard() {
 
       {/* Main Tab Content */}
       <ScrollView
-        contentContainerStyle={{ padding: 20, paddingBottom: 60 }}
+        contentContainerStyle={{ padding: 20, paddingBottom: 130 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#1C4966" />
@@ -898,12 +918,11 @@ export default function CoachingDashboard() {
         {activeTab === "chapters" && (
           <MotiView from={{ opacity: 0 }} animate={{ opacity: 1 }} className="gap-3">
             {!hasLoadedDbChapters ? (
-              <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white items-center py-10 shadow-xs">
-                <ActivityIndicator size="small" color="#1C4966" />
-                <Typography color="secondary" className="mt-3 text-xs">
-                  Loading {activeSubjectName} chapters...
-                </Typography>
-              </BentoCard>
+              <View className="gap-3">
+                <ChapterCardSkeleton />
+                <ChapterCardSkeleton />
+                <ChapterCardSkeleton />
+              </View>
             ) : chapterProgressList.length > 0 ? (
               chapterProgressList.map((chapter: any) => {
                 const isExpanded = expandedChapterId === chapter.id;

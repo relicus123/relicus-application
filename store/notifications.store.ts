@@ -63,13 +63,19 @@ export const useNotificationsStore = create<NotificationsState>()(
       deleteNotification: (id) =>
         set((state) => ({
           notifications: state.notifications.filter((n) => n.id !== id),
-          deletedIds: [...(state.deletedIds || []), id],
+          deletedIds: Array.from(new Set([...(state.deletedIds || []), id])),
         })),
       clearAll: () =>
-        set({
-          notifications: [],
-          clearedAt: new Date().toISOString(),
-          deletedIds: [],
+        set((state) => {
+          const currentIds = state.notifications.map((n) => n.id);
+          const allDeletedIds = Array.from(
+            new Set([...(state.deletedIds || []), ...currentIds])
+          );
+          return {
+            notifications: [],
+            clearedAt: new Date().toISOString(),
+            deletedIds: allDeletedIds,
+          };
         }),
 
       fetchLiveNotifications: async () => {
@@ -109,14 +115,20 @@ export const useNotificationsStore = create<NotificationsState>()(
             readStatusMap.set(n.id, n.unread);
           });
 
-          const clearedAtTime = get().clearedAt ? new Date(get().clearedAt!).getTime() : 0;
+          const parseTime = (str: any) => {
+            if (!str) return 0;
+            const t = new Date(str).getTime();
+            return isNaN(t) ? 0 : t;
+          };
+
+          const clearedAtTime = parseTime(get().clearedAt);
           const deletedIdsSet = new Set(get().deletedIds || []);
 
           if (notifsRes.data) {
             notifsRes.data.forEach((n: any) => {
               const id = `cn-${n.id}`;
-              const itemTime = new Date(n.created_at || 0).getTime();
-              if (clearedAtTime && itemTime <= clearedAtTime) return;
+              const itemTime = parseTime(n.created_at);
+              if (clearedAtTime > 0 && itemTime <= clearedAtTime) return;
               if (deletedIdsSet.has(id)) return;
 
               const previouslyUnread = readStatusMap.has(id) ? readStatusMap.get(id)! : (n.is_read !== true);
@@ -136,8 +148,8 @@ export const useNotificationsStore = create<NotificationsState>()(
           if (annsRes.data) {
             annsRes.data.forEach((a: any) => {
               const id = `ann-${a.id}`;
-              const itemTime = new Date(a.created_at || 0).getTime();
-              if (clearedAtTime && itemTime <= clearedAtTime) return;
+              const itemTime = parseTime(a.created_at);
+              if (clearedAtTime > 0 && itemTime <= clearedAtTime) return;
               if (deletedIdsSet.has(id)) return;
 
               // Avoid duplicate if already in notifications

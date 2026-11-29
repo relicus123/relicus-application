@@ -154,7 +154,7 @@ export default function ProfileScreen() {
 
   return (
     <View className="flex-1 bg-surface-primary">
-      <ScrollView contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
         <LinearGradient
           colors={["#FFFFFF", "#EDF5F8", "#E1EFF5"]}
           start={{ x: 0, y: 0 }}
