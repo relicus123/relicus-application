@@ -109,7 +109,6 @@ const VideoThumbnail = ({ thumb }: { thumb: string | null }) => {
     </LinearGradient>
   );
 };
-
 export default function CoachingDashboard() {
   const router = useRouter();
   const params = useLocalSearchParams();
