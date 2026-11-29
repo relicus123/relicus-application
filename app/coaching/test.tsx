@@ -31,6 +31,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ScreenCapture from "expo-screen-capture";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { Typography } from "../../components/Typography";
 import { BentoCard } from "../../components/BentoCard";
@@ -164,11 +165,29 @@ export default function MockTest() {
             imageUrl: q.image_url || q.imageUrl || "",
           }));
           setQuestions(mapped);
-          if (Number(duration) && Number(duration) > 0) {
-            setTimeRemaining(Number(duration));
-          } else {
-            setTimeRemaining(mapped.length * 60);
-          }
+
+          const totalDurationSec = Number(duration) && Number(duration) > 0 ? Number(duration) : mapped.length * 60;
+          const startKey = `coaching_test_start_${id}`;
+          const violationKey = `coaching_test_violations_${id}`;
+
+          AsyncStorage.getItem(startKey).then((savedStart) => {
+            const now = Date.now();
+            let startTime = now;
+            if (savedStart) {
+              startTime = parseInt(savedStart, 10);
+            } else {
+              AsyncStorage.setItem(startKey, String(now));
+            }
+            const elapsedSec = Math.floor((now - startTime) / 1000);
+            const remaining = Math.max(0, totalDurationSec - elapsedSec);
+            setTimeRemaining(remaining);
+          });
+
+          AsyncStorage.getItem(violationKey).then((savedV) => {
+            if (savedV) {
+              setViolations(parseInt(savedV, 10));
+            }
+          });
         } else {
           setQuestions([]);
         }
@@ -205,6 +224,7 @@ export default function MockTest() {
       if (nextState === "background" || nextState === "inactive") {
         setViolations((prev) => {
           const count = prev + 1;
+          AsyncStorage.setItem(`coaching_test_violations_${id}`, String(count));
           if (count >= 3) {
             Alert.alert(
               "Exam Disqualified / Auto-Submitted 🚨",
@@ -320,6 +340,11 @@ export default function MockTest() {
     } catch (e) {
       console.error("Failed to record test attempt:", e);
     }
+
+    try {
+      AsyncStorage.removeItem(`coaching_test_start_${id}`);
+      AsyncStorage.removeItem(`coaching_test_violations_${id}`);
+    } catch (_) {}
 
     setResult({
       scorePercent,

@@ -12,13 +12,6 @@ import {
   removeCurrentDevice,
   getOrCreateDeviceId,
 } from "../lib/deviceService";
-import { useCoachingStore } from "./coaching.store";
-import { useSkillsStore } from "./skills.store";
-import { useTuitionStore } from "./tuition.store";
-import { useMindfulnessStore } from "./mindfulness.store";
-import { useKnowNextStore } from "./knownext.store";
-import { useNotificationsStore } from "./notifications.store";
-
 WebBrowser.maybeCompleteAuthSession();
 
 export interface User {
@@ -363,31 +356,37 @@ export const useAuthStore = create<AuthState>()(
 
         // 2. Clear user-private Zustand state across all stores
         try {
+          const { useCoachingStore } = require("./coaching.store");
           useCoachingStore.getState().resetUserSpecificData?.();
         } catch (e) {
           console.warn("[Auth Logout] Error resetting coaching store:", e);
         }
         try {
+          const { useSkillsStore } = require("./skills.store");
           useSkillsStore.getState().resetAll?.();
         } catch (e) {
           console.warn("[Auth Logout] Error resetting skills store:", e);
         }
         try {
+          const { useTuitionStore } = require("./tuition.store");
           useTuitionStore.getState().resetUserSpecificData?.();
         } catch (e) {
           console.warn("[Auth Logout] Error resetting tuition store:", e);
         }
         try {
+          const { useMindfulnessStore } = require("./mindfulness.store");
           useMindfulnessStore.getState().resetUserSpecificData?.();
         } catch (e) {
           console.warn("[Auth Logout] Error resetting mindfulness store:", e);
         }
         try {
+          const { useKnowNextStore } = require("./knownext.store");
           useKnowNextStore.getState().resetUserSpecificData?.();
         } catch (e) {
           console.warn("[Auth Logout] Error resetting knownext store:", e);
         }
         try {
+          const { useNotificationsStore } = require("./notifications.store");
           useNotificationsStore.getState().clearAll?.();
         } catch (e) {
           console.warn("[Auth Logout] Error resetting notifications store:", e);

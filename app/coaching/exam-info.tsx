@@ -95,23 +95,15 @@ export default function ExamInfoScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchUserEnrollment(examType);
-      fetchUserCategoryAccess();
-      if (!cachedExam) {
+      fetchUserEnrollment(examType, false);
+      fetchUserCategoryAccess(false);
+      if (!exam && !cachedExam) {
         fetchExam();
-      } else {
-        (async () => {
-          try {
-            const { data } = await supabase
-              .from("coaching_exams")
-              .select("*")
-              .eq("id", examType)
-              .maybeSingle();
-            if (data) setExam(data);
-          } catch {}
-        })();
+      } else if (cachedExam && !exam) {
+        setExam(cachedExam);
+        setLoading(false);
       }
-    }, [examType, cachedExam, fetchExam, fetchUserEnrollment, fetchUserCategoryAccess])
+    }, [examType, cachedExam, exam, fetchExam, fetchUserEnrollment, fetchUserCategoryAccess])
   );
 
   const onRefresh = async () => {

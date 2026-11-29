@@ -69,16 +69,17 @@ interface CoachingStore {
   hasAttemptedTest: (testId: string) => boolean;
   getLatestTestAttempt: (testId: string) => TestAttempt | undefined;
 
-  fetchUserCategoryAccess: () => Promise<string[]>;
-  fetchUserEnrollment: (examId: string) => Promise<'none' | 'pending' | 'active' | 'rejected'>;
+  fetchUserCategoryAccess: (forceRefresh?: boolean) => Promise<string[]>;
+  fetchUserEnrollment: (examId: string, forceRefresh?: boolean) => Promise<'none' | 'pending' | 'active' | 'rejected'>;
   requestCourseEnrollment: (examId: string, studentName?: string, studentEmail?: string) => Promise<{ success: boolean; error?: string }>;
-  fetchStudentExceptions: () => Promise<void>;
+  fetchStudentExceptions: (forceRefresh?: boolean) => Promise<void>;
   getMegaTestAccessStatus: (test: any) => {
     status: 'mock' | 'upcoming' | 'live' | 'completed' | 'missed' | 'exception_granted';
     canAttempt: boolean;
     badgeText: string;
     exception?: any;
   };
+  flushOfflineQueue: () => Promise<void>;
   resetUserSpecificData: () => void;
 }
 
@@ -135,9 +136,9 @@ export const useCoachingStore = create<CoachingStore>()(
         const { categories, exams } = get();
         const hasCache = categories.length > 0 && exams.length > 0;
 
-        if (!hasCache || forceRefresh) {
-          set({ isLoading: !hasCache, isSyncing: true });
-        }
+        if (hasCache && !forceRefresh) return;
+
+        set({ isLoading: !hasCache, isSyncing: true });
 
         try {
           const [catsRes, examsRes] = await Promise.all([
@@ -167,9 +168,9 @@ export const useCoachingStore = create<CoachingStore>()(
         const { subjectsByExam } = get();
         const hasCache = !!subjectsByExam[examId] && subjectsByExam[examId].length > 0;
 
-        if (!hasCache || forceRefresh) {
-          set({ isSyncing: true });
-        }
+        if (hasCache && !forceRefresh) return;
+
+        set({ isSyncing: true });
 
         try {
           const [examRes, subjectsRes, liveRes, testsRes] = await Promise.all([
@@ -191,10 +192,13 @@ export const useCoachingStore = create<CoachingStore>()(
           }
 
           if (subjectsRes.data) {
+            const sortedSubjects = [...(subjectsRes.data || [])].sort(
+              (a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0)
+            );
             set((state) => ({
               subjectsByExam: {
                 ...state.subjectsByExam,
-                [examId]: subjectsRes.data || [],
+                [examId]: sortedSubjects,
               },
             }));
           }
@@ -221,41 +225,46 @@ export const useCoachingStore = create<CoachingStore>()(
             }));
           }
 
-          // Scoped notes query: only fetch notes for chapters belonging to this exam's subjects
+          // Fetch notes asynchronously in parallel without blocking main dashboard render
           const subjectIds = (subjectsRes.data || []).map((s: any) => s.id);
           if (subjectIds.length > 0) {
-            const { data: examChapters } = await supabase
-              .from('coaching_chapters')
-              .select('id')
-              .in('subject_id', subjectIds);
+            (async () => {
+              try {
+                const { data: examChapters } = await supabase
+                  .from('coaching_chapters')
+                  .select('id')
+                  .in('subject_id', subjectIds);
 
-            if (latestDashboardRequestByExam[examId] !== reqId) return;
+                if (latestDashboardRequestByExam[examId] !== reqId) return;
+                const chapterIds = (examChapters || []).map((c: any) => c.id);
+                if (chapterIds.length > 0) {
+                  const { data: examNotes } = await supabase
+                    .from('coaching_notes')
+                    .select('*, chapter:coaching_chapters(name, subject_id)')
+                    .in('chapter_id', chapterIds);
 
-            const chapterIds = (examChapters || []).map((c: any) => c.id);
-            if (chapterIds.length > 0) {
-              const { data: examNotes } = await supabase
-                .from('coaching_notes')
-                .select('*, chapter:coaching_chapters(name, subject_id)')
-                .in('chapter_id', chapterIds);
+                  if (latestDashboardRequestByExam[examId] !== reqId) return;
 
-              if (latestDashboardRequestByExam[examId] !== reqId) return;
-
-              if (examNotes) {
-                set((state) => ({
-                  notesByExam: {
-                    ...state.notesByExam,
-                    [examId]: examNotes,
-                  },
-                }));
+                  if (examNotes) {
+                    set((state) => ({
+                      notesByExam: {
+                        ...state.notesByExam,
+                        [examId]: examNotes,
+                      },
+                    }));
+                  }
+                } else {
+                  set((state) => ({
+                    notesByExam: {
+                      ...state.notesByExam,
+                      [examId]: [],
+                    },
+                  }));
+                }
+              } catch (err) {
+                console.warn('Exam notes fetch notice:', err);
               }
-            } else {
-              set((state) => ({
-                notesByExam: {
-                  ...state.notesByExam,
-                  [examId]: [],
-                },
-              }));
-            }
+            })();
           } else {
             set((state) => ({
               notesByExam: {
@@ -289,10 +298,13 @@ export const useCoachingStore = create<CoachingStore>()(
           if (latestChapterRequestBySubject[subjectId] !== reqId) return;
 
           if (!error && data) {
+            const sortedChapters = [...(data || [])].sort(
+              (a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0)
+            );
             set((state) => ({
               chaptersBySubject: {
                 ...state.chaptersBySubject,
-                [subjectId]: data,
+                [subjectId]: sortedChapters,
               },
             }));
           }
@@ -384,6 +396,7 @@ export const useCoachingStore = create<CoachingStore>()(
           }
           if (useAuthStore.getState().currentUser?.id === initiatingUserId) {
             get().fetchUserCategoryAccess();
+            get().flushOfflineQueue();
           }
         } catch (e) {
           console.error(e);
@@ -454,20 +467,30 @@ export const useCoachingStore = create<CoachingStore>()(
 
         if (initiatingUserId) {
           try {
-            await supabase.from('coaching_profiles').upsert(
-              [
-                {
-                  user_id: initiatingUserId,
-                  learning_streak: newStreak,
-                  study_streak: newStreak,
-                  streak_count: newStreak,
-                  updated_at: new Date().toISOString(),
-                },
-              ],
-              { onConflict: 'user_id' }
-            );
+            const { data: rpcStreak, error: rpcError } = await supabase.rpc('record_coaching_activity', {
+              p_user_id: initiatingUserId,
+              p_exam: get().selectedExam,
+            });
+
+            if (!rpcError && typeof rpcStreak === 'number') {
+              newStreak = rpcStreak;
+              set({ learningStreak: newStreak, lastActiveDate: todayStr });
+            } else {
+              await supabase.from('coaching_profiles').upsert(
+                [
+                  {
+                    user_id: initiatingUserId,
+                    learning_streak: newStreak,
+                    study_streak: newStreak,
+                    streak_count: newStreak,
+                    updated_at: new Date().toISOString(),
+                  },
+                ],
+                { onConflict: 'user_id' }
+              );
+            }
           } catch (e) {
-            console.warn('Coaching streak upsert notice:', e);
+            console.warn('Coaching streak sync notice:', e);
           }
         }
         return newStreak;
@@ -528,8 +551,67 @@ export const useCoachingStore = create<CoachingStore>()(
 
           set((state) => ({ doubts: [newDoubt, ...state.doubts] }));
         } catch (e: any) {
-          console.error("Error submitting coaching doubt:", e);
-          throw e;
+          console.warn("Doubt remote sync failed, enqueueing offline:", e);
+          try {
+            const queueRaw = await AsyncStorage.getItem("coaching_offline_queue").catch(() => null);
+            const queue = queueRaw ? JSON.parse(queueRaw) : [];
+            queue.push({
+              type: "doubt",
+              payload: {
+                user_id: initiatingUserId,
+                exam_type: doubt.examType,
+                title: doubt.title,
+                description: doubt.description,
+                question: doubt.description || doubt.title,
+                user_email: currentUser.email,
+                user_name: currentUser.username,
+                status: "open",
+                responses: [],
+              },
+            });
+            await AsyncStorage.setItem("coaching_offline_queue", JSON.stringify(queue));
+          } catch (_) {}
+
+          const localDoubt: Doubt = {
+            id: `offline-${Date.now()}`,
+            examType: doubt.examType,
+            title: doubt.title,
+            description: doubt.description,
+            status: "open",
+            createdAt: new Date().toISOString(),
+            responses: [],
+          };
+          set((state) => ({ doubts: [localDoubt, ...state.doubts] }));
+        }
+      },
+
+      flushOfflineQueue: async () => {
+        try {
+          const queueRaw = await AsyncStorage.getItem("coaching_offline_queue");
+          if (!queueRaw) return;
+          const queue = JSON.parse(queueRaw);
+          if (!Array.isArray(queue) || queue.length === 0) return;
+
+          const remainingQueue = [];
+          for (const item of queue) {
+            try {
+              if (item.type === "doubt") {
+                await supabase.from("coaching_doubts").insert([item.payload]);
+              } else if (item.type === "test_attempt") {
+                await supabase.from("coaching_test_attempts").insert([item.payload]);
+              }
+            } catch (err) {
+              remainingQueue.push(item);
+            }
+          }
+
+          if (remainingQueue.length > 0) {
+            await AsyncStorage.setItem("coaching_offline_queue", JSON.stringify(remainingQueue));
+          } else {
+            await AsyncStorage.removeItem("coaching_offline_queue");
+          }
+        } catch (err) {
+          console.warn("Error flushing offline coaching queue:", err);
         }
       },
 
@@ -611,7 +693,12 @@ export const useCoachingStore = create<CoachingStore>()(
         }
       },
 
-      fetchUserCategoryAccess: async () => {
+      fetchUserCategoryAccess: async (forceRefresh = false) => {
+        const { userAllowedCategoryIds } = get();
+        if (userAllowedCategoryIds.length > 0 && !forceRefresh) {
+          return userAllowedCategoryIds;
+        }
+
         const currentUser = useAuthStore.getState().currentUser;
         if (!currentUser?.id) {
           set({ userAllowedCategoryIds: [] });
@@ -643,7 +730,12 @@ export const useCoachingStore = create<CoachingStore>()(
         }
       },
 
-      fetchUserEnrollment: async (examId: string) => {
+      fetchUserEnrollment: async (examId: string, forceRefresh = false) => {
+        const { userEnrollments } = get();
+        if (userEnrollments[examId] && !forceRefresh) {
+          return userEnrollments[examId].status;
+        }
+
         const currentUser = useAuthStore.getState().currentUser;
         if (!currentUser?.id || !examId) return 'none';
         const initiatingUserId = currentUser.id;
@@ -748,7 +840,10 @@ export const useCoachingStore = create<CoachingStore>()(
         }
       },
 
-      fetchStudentExceptions: async () => {
+      fetchStudentExceptions: async (forceRefresh = false) => {
+        const { studentExceptions } = get();
+        if (Object.keys(studentExceptions).length > 0 && !forceRefresh) return;
+
         const currentUser = useAuthStore.getState().currentUser;
         if (!currentUser?.id) return;
         const initiatingUserId = currentUser.id;
@@ -820,21 +915,39 @@ export const useCoachingStore = create<CoachingStore>()(
           };
         }
 
+        // Helper to robustly parse both 12-hour AM/PM (e.g. "10:00 AM", "01:30 PM") and 24-hour (e.g. "13:30") on Hermes
+        const parseScheduledDateTime = (dateStr: string, timeStr?: string, defaultHour = 0, defaultMin = 0): Date => {
+          const parts = (dateStr || '').split('-');
+          const year = parseInt(parts[0], 10) || new Date().getFullYear();
+          const month = (parseInt(parts[1], 10) || 1) - 1;
+          const day = parseInt(parts[2], 10) || 1;
+
+          let hours = defaultHour;
+          let minutes = defaultMin;
+
+          if (timeStr && timeStr.trim()) {
+            const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+            if (match) {
+              let h = parseInt(match[1], 10);
+              const m = parseInt(match[2], 10);
+              const meridiem = match[4]?.toUpperCase();
+
+              if (meridiem === 'PM' && h < 12) h += 12;
+              if (meridiem === 'AM' && h === 12) h = 0;
+
+              hours = h;
+              minutes = m;
+            }
+          }
+
+          return new Date(year, month, day, hours, minutes, defaultHour === 23 ? 59 : 0);
+        };
+
         // Compute schedule window
         const now = new Date();
         const datePart = test.scheduled_date; // YYYY-MM-DD
-        let startTime = new Date(`${datePart}T00:00:00`);
-        let endTime = new Date(`${datePart}T23:59:59`);
-
-        if (test.scheduled_start_time) {
-          const sDate = new Date(`${datePart} ${test.scheduled_start_time}`);
-          if (!isNaN(sDate.getTime())) startTime = sDate;
-        }
-
-        if (test.scheduled_end_time) {
-          const eDate = new Date(`${datePart} ${test.scheduled_end_time}`);
-          if (!isNaN(eDate.getTime())) endTime = eDate;
-        }
+        const startTime = parseScheduledDateTime(datePart, test.scheduled_start_time, 0, 0);
+        const endTime = parseScheduledDateTime(datePart, test.scheduled_end_time, 23, 59);
 
         if (now.getTime() < startTime.getTime()) {
           return {
@@ -881,6 +994,13 @@ export const useCoachingStore = create<CoachingStore>()(
     {
       name: 'relicus-coaching-storage',
       storage: createJSONStorage(() => AsyncStorage),
+      partialize: (state) => ({
+        selectedExam: state.selectedExam,
+        learningStreak: state.learningStreak,
+        lastActiveDate: state.lastActiveDate,
+        userAllowedCategoryIds: state.userAllowedCategoryIds,
+        userEnrollments: state.userEnrollments,
+      }),
     }
   )
 );
