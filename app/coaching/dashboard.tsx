@@ -138,6 +138,8 @@ export default function CoachingDashboard() {
     fetchStudentExceptions,
     userAllowedCategoryIds,
     fetchUserCategoryAccess,
+    userWatchedVideoIds,
+    toggleVideoWatched,
   } = useCoachingStore();
 
   const rawExamType = params.examType as string;
@@ -415,16 +417,8 @@ export default function CoachingDashboard() {
 
 
   const handleToggleVideoWatched = async (video: any) => {
-    const newWatched = !video.is_watched;
     try {
-      await supabase
-        .from("coaching_videos")
-        .update({ is_watched: newWatched })
-        .eq("id", video.id);
-
-      if (selectedSubjectId) {
-        fetchChapters(selectedSubjectId, true);
-      }
+      await toggleVideoWatched(String(video.id));
     } catch { }
   };
 
@@ -520,12 +514,25 @@ export default function CoachingDashboard() {
     return doubts.filter((d) => d.examType === examType && (!selectedSubjectId || d.title.startsWith(activeSubjectName)));
   }, [doubts, examType, selectedSubjectId, activeSubjectName]);
 
-  // REAL dynamic syllabus progress calculation (0% if newly enrolled)
+  // Calculate real per-user chapter progress and syllabus coverage percent
+  const chapterProgressList = useMemo(() => {
+    if (!chapters || chapters.length === 0) return [];
+    return chapters.map((ch: any) => {
+      const videos = ch.videos || [];
+      if (videos.length === 0) {
+        return { ...ch, computedProgress: Number(ch.progress) || 0 };
+      }
+      const watchedCount = videos.filter((v: any) => Boolean(userWatchedVideoIds[String(v.id)] || v.is_watched)).length;
+      const pct = Math.min(100, Math.round((watchedCount / videos.length) * 100));
+      return { ...ch, computedProgress: pct };
+    });
+  }, [chapters, userWatchedVideoIds]);
+
   const coveragePercent = useMemo(() => {
-    if (!chapters || chapters.length === 0) return 0;
-    const totalProgress = chapters.reduce((sum: number, ch: any) => sum + (Number(ch.progress) || 0), 0);
-    return Math.min(100, Math.max(0, Math.round(totalProgress / chapters.length)));
-  }, [chapters]);
+    if (chapterProgressList.length === 0) return 0;
+    const totalProgress = chapterProgressList.reduce((sum: number, ch: any) => sum + ch.computedProgress, 0);
+    return Math.min(100, Math.max(0, Math.round(totalProgress / chapterProgressList.length)));
+  }, [chapterProgressList]);
 
   // Real streak calculation (clean string)
   const streakText = learningStreak > 0 ? `Streak: ${learningStreak} days 🔥` : "Day 1 🔥";
@@ -897,8 +904,8 @@ export default function CoachingDashboard() {
                   Loading {activeSubjectName} chapters...
                 </Typography>
               </BentoCard>
-            ) : chapters.length > 0 ? (
-              chapters.map((chapter: any) => {
+            ) : chapterProgressList.length > 0 ? (
+              chapterProgressList.map((chapter: any) => {
                 const isExpanded = expandedChapterId === chapter.id;
                 const chapterVideos = chapter.videos || [];
                 const chapterNotes = chapter.notes || [];
@@ -913,7 +920,7 @@ export default function CoachingDashboard() {
                       </Typography>
                       <View className="bg-emerald-500/10 px-2.5 py-0.5 rounded-full">
                         <Typography variant="caption" weight="bold" className="text-emerald-700 text-[10px]">
-                          {chapter.progress || 0}% Done
+                          {chapter.computedProgress}% Done
                         </Typography>
                       </View>
                     </View>
@@ -951,6 +958,7 @@ export default function CoachingDashboard() {
                                 const thumb = getVideoThumbnail(v);
                                 const isFreeLecture = String(v.id) === freePreviewVideoId || Boolean(v.is_free_preview);
                                 const isVideoUnlocked = hasAccess || isFreeLecture;
+                                const isWatched = Boolean(userWatchedVideoIds[String(v.id)] || v.is_watched);
 
                                 return (
                                   <TouchableOpacity
@@ -1014,12 +1022,28 @@ export default function CoachingDashboard() {
                                             <Typography variant="caption" weight="bold" className="text-emerald-700 text-[10px]">Free Demo</Typography>
                                           </View>
                                         )}
-                                        {v.is_watched && (
-                                          <View className="flex-row items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                                            <CheckCircle size={10} color="#059669" />
-                                            <Typography variant="caption" weight="bold" className="text-emerald-700 text-[10px]">Watched</Typography>
-                                          </View>
-                                        )}
+                                        <TouchableOpacity
+                                          onPress={(e) => {
+                                            e.stopPropagation();
+                                            handleToggleVideoWatched(v);
+                                          }}
+                                          activeOpacity={0.7}
+                                          className={twMerge(clsx(
+                                            "flex-row items-center gap-1 px-2 py-0.5 rounded-full border",
+                                            isWatched
+                                              ? "bg-emerald-50 border-emerald-200"
+                                              : "bg-slate-100 border-slate-200"
+                                          ))}
+                                        >
+                                          <CheckCircle size={10} color={isWatched ? "#059669" : "#64748B"} />
+                                          <Typography
+                                            variant="caption"
+                                            weight="bold"
+                                            className={isWatched ? "text-emerald-700 text-[10px]" : "text-slate-600 text-[10px]"}
+                                          >
+                                            {isWatched ? "Watched" : "Mark Watched"}
+                                          </Typography>
+                                        </TouchableOpacity>
                                         {isVideoUnlocked ? (
                                           <View className="flex-row items-center gap-1 bg-primary px-2.5 py-1 rounded-lg">
                                             <Play size={10} color="white" fill="white" />

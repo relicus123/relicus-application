@@ -56,8 +56,10 @@ interface CoachingStore {
   userEnrollments: Record<string, { status: 'none' | 'pending' | 'active' | 'rejected'; id?: string }>;
   userAllowedCategoryIds: string[];
   studentExceptions: Record<string, any>;
+  userWatchedVideoIds: Record<string, boolean>;
 
   fetchCoachingData: () => Promise<void>;
+  toggleVideoWatched: (videoId: string) => Promise<void>;
   fetchCategoriesAndExams: (forceRefresh?: boolean) => Promise<void>;
   fetchExamDashboard: (examId: string, forceRefresh?: boolean) => Promise<void>;
   fetchChapters: (subjectId: string, forceRefresh?: boolean) => Promise<void>;
@@ -98,6 +100,7 @@ export const useCoachingStore = create<CoachingStore>()(
       userEnrollments: {},
       userAllowedCategoryIds: [],
       studentExceptions: {},
+      userWatchedVideoIds: {},
       isLoading: false,
       isSyncing: false,
 
@@ -111,7 +114,42 @@ export const useCoachingStore = create<CoachingStore>()(
           userEnrollments: {},
           userAllowedCategoryIds: [],
           studentExceptions: {},
+          userWatchedVideoIds: {},
         });
+      },
+
+      toggleVideoWatched: async (videoId: string) => {
+        const currentUser = useAuthStore.getState().currentUser;
+        const initiatingUserId = currentUser?.id;
+
+        const { userWatchedVideoIds } = get();
+        const currentStatus = Boolean(userWatchedVideoIds[videoId]);
+        const newStatus = !currentStatus;
+
+        const updatedMap = {
+          ...userWatchedVideoIds,
+          [videoId]: newStatus,
+        };
+        set({ userWatchedVideoIds: updatedMap });
+
+        if (!initiatingUserId) return;
+
+        try {
+          if (newStatus) {
+            await supabase.from('coaching_user_video_progress').upsert(
+              [{ user_id: initiatingUserId, video_id: videoId, watched_at: new Date().toISOString() }],
+              { onConflict: 'user_id,video_id' }
+            );
+          } else {
+            await supabase
+              .from('coaching_user_video_progress')
+              .delete()
+              .eq('user_id', initiatingUserId)
+              .eq('video_id', videoId);
+          }
+        } catch (e) {
+          console.warn('Video progress update notice:', e);
+        }
       },
 
       hasAttemptedTest: (testId: string) => {
@@ -394,6 +432,22 @@ export const useCoachingStore = create<CoachingStore>()(
               })),
             });
           }
+          // Fetch user watched video progress
+          try {
+            const { data: watchedData } = await supabase
+              .from('coaching_user_video_progress')
+              .select('video_id')
+              .eq('user_id', initiatingUserId);
+
+            if (useAuthStore.getState().currentUser?.id === initiatingUserId && watchedData) {
+              const watchedMap: Record<string, boolean> = {};
+              watchedData.forEach((w: any) => {
+                if (w.video_id) watchedMap[w.video_id] = true;
+              });
+              set({ userWatchedVideoIds: watchedMap });
+            }
+          } catch (_) {}
+
           if (useAuthStore.getState().currentUser?.id === initiatingUserId) {
             get().fetchUserCategoryAccess();
             get().flushOfflineQueue();
@@ -1000,6 +1054,7 @@ export const useCoachingStore = create<CoachingStore>()(
         lastActiveDate: state.lastActiveDate,
         userAllowedCategoryIds: state.userAllowedCategoryIds,
         userEnrollments: state.userEnrollments,
+        userWatchedVideoIds: state.userWatchedVideoIds,
       }),
     }
   )
