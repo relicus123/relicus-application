@@ -70,6 +70,8 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
 }) => {
   const currentUser = useAuthStore((s) => s.currentUser);
   const recordDailyActivity = useCoachingStore((s) => s.recordDailyActivity);
+  const userWatchedVideoIds = useCoachingStore((s) => s.userWatchedVideoIds);
+  const toggleVideoWatched = useCoachingStore((s) => s.toggleVideoWatched);
 
   const [playing, setPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
@@ -145,7 +147,8 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
   useEffect(() => {
     if (!visible || !video) return;
 
-    setIsWatched(Boolean(video.is_watched));
+    const isWatchedInStore = Boolean(video.id && userWatchedVideoIds[String(video.id)]) || Boolean(video.is_watched);
+    setIsWatched(isWatchedInStore);
     setCurrentTime(0);
     watchTimeSecondsRef.current = 0;
 
@@ -158,7 +161,7 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
       setYoutubeVideoId(null);
     }
     setPlaying(true);
-  }, [visible, video]);
+  }, [visible, video, userWatchedVideoIds]);
 
   // 3. Mark As Watched and Update Database & Progress
   const handleMarkAsWatched = useCallback(
@@ -170,37 +173,13 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
       setIsSaving(true);
 
       try {
-        await supabase
-          .from("coaching_videos")
-          .update({ is_watched: targetWatched })
-          .eq("id", video.id);
-
+        await toggleVideoWatched(String(video.id));
         try {
           await recordDailyActivity();
         } catch (_) {}
 
-        let updatedChapterProgress = chapter?.progress || 0;
-        if (chapter && chapter.id) {
-          const { data: allVideos } = await supabase
-            .from("coaching_videos")
-            .select("id, is_watched")
-            .eq("chapter_id", chapter.id);
-
-          if (allVideos && allVideos.length > 0) {
-            const watchedCount = allVideos.filter(
-              (v) => (v.id === video.id ? targetWatched : v.is_watched)
-            ).length;
-            updatedChapterProgress = Math.round((watchedCount / allVideos.length) * 100);
-
-            await supabase
-              .from("coaching_chapters")
-              .update({ progress: updatedChapterProgress })
-              .eq("id", chapter.id);
-          }
-        }
-
         if (onVideoWatched) {
-          onVideoWatched(video.id, targetWatched, updatedChapterProgress);
+          onVideoWatched(video.id, targetWatched, 0);
         }
       } catch (err: any) {
         console.error("Error updating watch activity:", err);
@@ -208,7 +187,7 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
         setIsSaving(false);
       }
     },
-    [video, chapter, isWatched, recordDailyActivity, onVideoWatched]
+    [video, isWatched, toggleVideoWatched, recordDailyActivity, onVideoWatched]
   );
 
   // 4. YouTube Player State and Progress Tracking
