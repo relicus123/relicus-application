@@ -44,7 +44,9 @@
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "396897916129-aie5h4ie4gve19rntd5albt6f31fr7f5.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "396897916129-c0ugphm8r3g94ploj6q8q4e2a65k70uo.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "396897916129-gi53mr7q7evs025gs1v8fmr7b5tttj4t.apps.googleusercontent.com",
-        "EXPO_PUBLIC_API_BASE_URL": "https://api.relicus.app/v1"
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.relicus.app/v1",
+        "EXPO_PUBLIC_UPSTASH_REDIS_REST_URL": "https://causal-egret-148426.upstash.io",
+        "EXPO_PUBLIC_UPSTASH_REDIS_REST_TOKEN": "gQAAAAAAAkPKAAIgcDI4YmI4MThlZTMwMWQ0M2NjYjY4MmRiOTk0MThjYjJkMw"
       }
     }
   },
