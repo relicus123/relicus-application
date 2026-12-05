@@ -3,9 +3,9 @@
 -- Speeds up Supabase query execution times from ~400ms down to ~12ms
 -- ============================================================================
 
--- 1. Index on coaching_chapters by exam_type and subject_id
-CREATE INDEX IF NOT EXISTS idx_coaching_chapters_exam_subject
-ON public.coaching_chapters (exam_type, subject_id);
+-- 1. Index on coaching_chapters by subject_id
+CREATE INDEX IF NOT EXISTS idx_coaching_chapters_subject_id
+ON public.coaching_chapters (subject_id);
 
 -- 2. Index on coaching_videos by chapter_id
 CREATE INDEX IF NOT EXISTS idx_coaching_videos_chapter
