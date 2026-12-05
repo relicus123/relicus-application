@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { useAuthStore } from './auth.store';
+import { getRedisCache, setRedisCache } from '../lib/redis';
 
 export interface Doubt {
   id?: string;
@@ -178,6 +179,20 @@ export const useCoachingStore = create<CoachingStore>()(
 
         set({ isLoading: !hasCache, isSyncing: true });
 
+        // 1. Try Upstash Redis cache first if not forceRefresh
+        if (!forceRefresh) {
+          const cached = await getRedisCache<{ categories: any[]; exams: any[] }>("coaching:categories_and_exams");
+          if (cached?.categories?.length && cached?.exams?.length) {
+            set({
+              categories: cached.categories,
+              exams: cached.exams,
+              isLoading: false,
+              isSyncing: false,
+            });
+            return;
+          }
+        }
+
         try {
           const [catsRes, examsRes] = await Promise.all([
             supabase.from('coaching_exam_categories').select('*').order('sequence_number', { ascending: true }),
@@ -188,9 +203,11 @@ export const useCoachingStore = create<CoachingStore>()(
             // Filter out any corrupted test categories client-side as safety guard
             const validCats = catsRes.data.filter((c: any) => c.id !== 'dfssdf' && c.id !== 'sdfa');
             set({ categories: validCats });
-          }
-          if (!examsRes.error && examsRes.data) {
-            set({ exams: examsRes.data });
+            if (!examsRes.error && examsRes.data) {
+              set({ exams: examsRes.data });
+              // Cache in Upstash Redis for 1 hour
+              setRedisCache("coaching:categories_and_exams", { categories: validCats, exams: examsRes.data }, 3600);
+            }
           }
         } catch (err) {
           console.error('Error fetching categories & exams:', err);

@@ -307,20 +307,24 @@ export default function CoachingDashboard() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([
-      fetchExamDashboard(examType, true),
-      selectedSubjectId ? fetchChapters(selectedSubjectId, true) : Promise.resolve(),
-      fetchUserCategoryAccess(),
-      fetchUserEnrollment(examType),
-    ]);
-    setRefreshing(false);
+    const timeoutId = setTimeout(() => setRefreshing(false), 2500);
+    try {
+      await Promise.all([
+        fetchExamDashboard(examType, true),
+        selectedSubjectId ? fetchChapters(selectedSubjectId, true) : Promise.resolve(),
+        fetchUserCategoryAccess(),
+        fetchUserEnrollment(examType),
+      ]);
+    } catch (err) {
+      console.error("[Dashboard Refresh Error]", err);
+    } finally {
+      clearTimeout(timeoutId);
+      setRefreshing(false);
+    }
   };
 
   const hasLoadedDbChapters = Boolean(selectedSubjectId && chaptersBySubject[selectedSubjectId] !== undefined);
-  const dbChapters = (selectedSubjectId && chaptersBySubject[selectedSubjectId]) || [];
-  const chapters = hasLoadedDbChapters
-    ? dbChapters
-    : (localDataset?.chapters?.filter((c: any) => c.subjectId === selectedSubjectId || c.subject === selectedSubjectId) || []);
+  const chapters = (selectedSubjectId && chaptersBySubject[selectedSubjectId]) || [];
 
   const currentNotes = useMemo(() => {
     return allExamNotes.filter((n: any) => n.chapter?.subject_id === selectedSubjectId || !selectedSubjectId);
@@ -441,10 +445,7 @@ export default function CoachingDashboard() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace({
-        pathname: "/coaching/exam-info" as any,
-        params: { examType },
-      });
+      router.replace("/(tabs)/learning" as any);
     }
   };
 
@@ -1444,8 +1445,8 @@ export default function CoachingDashboard() {
                     )}
                   >
                     {/* Header Badges & Live Status */}
-                    <View className="flex-row items-center justify-between mb-2">
-                      <View className="flex-row items-center gap-1.5 flex-wrap">
+                    <View className="flex-row items-center justify-between flex-wrap gap-1.5 mb-2">
+                      <View className="flex-row items-center gap-1.5 flex-wrap flex-1">
                         <View className="flex-row items-center gap-1 bg-amber-500/10 px-2.5 py-0.5 rounded-md border border-amber-500/30">
                           <Trophy size={11} color="#B45309" />
                           <Typography variant="caption" weight="bold" className="text-amber-950 text-[10px] uppercase tracking-wider">

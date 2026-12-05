@@ -9,6 +9,7 @@ import {
   StatusBar,
   Linking,
   StyleSheet,
+  BackHandler,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -86,6 +87,19 @@ export const CoachingPDFViewerModal: React.FC<CoachingPDFViewerModalProps> = ({
       } catch (e) {}
     };
   }, [visible]);
+
+  // Hardware Back Handler for Android
+  useEffect(() => {
+    if (!visible) return;
+
+    const onBackPress = () => {
+      onClose();
+      return true;
+    };
+
+    const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
+    return () => sub.remove();
+  }, [visible, onClose]);
 
   useEffect(() => {
     if (visible) {

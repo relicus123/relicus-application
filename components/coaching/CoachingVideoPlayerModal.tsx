@@ -9,6 +9,7 @@ import {
   Platform,
   StatusBar,
   ScrollView,
+  BackHandler,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -142,6 +143,19 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
       } catch (e) {}
     };
   }, [visible]);
+
+  // Hardware Back Handler for Android - prevents back press from closing the app
+  useEffect(() => {
+    if (!visible) return;
+
+    const onBackPress = () => {
+      onClose();
+      return true;
+    };
+
+    const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
+    return () => sub.remove();
+  }, [visible, onClose]);
 
   // 2. Parse Video URL & Set Initial State
   useEffect(() => {

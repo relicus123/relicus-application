@@ -42,6 +42,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 function RootNavigation() {
   const router = useRouter();
   const pathname = usePathname();
+  const lastBackPressTime = React.useRef<number>(0);
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -60,8 +61,20 @@ function RootNavigation() {
         return true;
       }
 
-      // 3. We are on Home and history is empty -> allow Android to exit
-      return false;
+      // 3. We are on Home and history is empty -> double back press required within 2 seconds
+      const now = Date.now();
+      if (now - lastBackPressTime.current < 2000) {
+        return false; // Second tap within 2s -> allow Android OS to exit
+      }
+
+      lastBackPressTime.current = now;
+      Alert.alert(
+        "Exit Relicus 🎓",
+        "Press back again to exit the application.",
+        [{ text: "OK" }],
+        { cancelable: true }
+      );
+      return true;
     };
 
     const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
