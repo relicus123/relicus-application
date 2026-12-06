@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { useAuthStore } from './auth.store';
 import { getRedisCache, setRedisCache } from '../lib/redis';
+import { recordCrashlyticsError } from '../lib/crashlytics';
 
 export interface Doubt {
   id?: string;
@@ -67,7 +68,7 @@ interface CoachingStore {
   setSelectedExam: (exam: string | null) => Promise<void>;
   recordDailyActivity: () => Promise<number>;
   addDoubt: (doubt: Doubt) => Promise<void>;
-  addTestAttempt: (attempt: TestAttempt) => Promise<void>;
+  addTestAttempt: (attempt: TestAttempt) => Promise<TestAttempt | void>;
   clearTestAttempts: () => Promise<void>;
   hasAttemptedTest: (testId: string) => boolean;
   getLatestTestAttempt: (testId: string) => TestAttempt | undefined;
@@ -482,7 +483,7 @@ export const useCoachingStore = create<CoachingStore>()(
         if (useAuthStore.getState().currentUser?.id !== initiatingUserId) return;
         set({ selectedExam: exam });
         try {
-          await supabase.from('coaching_profiles').upsert(
+          const { error } = await supabase.from('coaching_profiles').upsert(
             [
               {
                 user_id: initiatingUserId,
@@ -497,8 +498,26 @@ export const useCoachingStore = create<CoachingStore>()(
             ],
             { onConflict: 'user_id' }
           );
+
+          if (error?.code === '42703') {
+            // Schema fallback when coaching_profiles still uses legacy column set
+            await supabase.from('coaching_profiles').upsert(
+              [
+                {
+                  user_id: initiatingUserId,
+                  selected_exam_id: exam,
+                  study_streak: get().learningStreak,
+                  updated_at: new Date().toISOString(),
+                },
+              ],
+              { onConflict: 'user_id' }
+            );
+          } else if (error) {
+            recordCrashlyticsError(new Error(error.message), 'coaching_set_selected_exam');
+          }
         } catch (e) {
           console.warn('Coaching profile upsert notice:', e);
+          recordCrashlyticsError(e, 'coaching_set_selected_exam_exception');
         }
       },
 
@@ -547,7 +566,7 @@ export const useCoachingStore = create<CoachingStore>()(
               newStreak = rpcStreak;
               set({ learningStreak: newStreak, lastActiveDate: todayStr });
             } else {
-              await supabase.from('coaching_profiles').upsert(
+              const { error: upsertErr } = await supabase.from('coaching_profiles').upsert(
                 [
                   {
                     user_id: initiatingUserId,
@@ -559,6 +578,21 @@ export const useCoachingStore = create<CoachingStore>()(
                 ],
                 { onConflict: 'user_id' }
               );
+
+              if (upsertErr?.code === '42703') {
+                await supabase.from('coaching_profiles').upsert(
+                  [
+                    {
+                      user_id: initiatingUserId,
+                      study_streak: newStreak,
+                      updated_at: new Date().toISOString(),
+                    },
+                  ],
+                  { onConflict: 'user_id' }
+                );
+              } else if (upsertErr) {
+                recordCrashlyticsError(new Error(upsertErr.message), 'coaching_streak_upsert');
+              }
             }
           } catch (e) {
             console.warn('Coaching streak sync notice:', e);
@@ -719,33 +753,52 @@ export const useCoachingStore = create<CoachingStore>()(
         // Reward test completion with streak progress!
         await get().recordDailyActivity();
 
-        if (!initiatingUserId) return;
+        if (!initiatingUserId) return newAttempt;
 
         try {
-          const { data, error } = await supabase
-            .from('coaching_test_attempts')
-            .insert([
-              {
-                user_id: initiatingUserId,
-                test_id: attempt.testId,
-                test_name: attempt.testName,
-                exam_type: attempt.examType,
-                score: attempt.score,
-                max_score: attempt.maxScore ?? (attempt as any).max_score ?? 100,
-                accuracy: attempt.accuracy,
-                rank: attempt.rank,
-                percentile: attempt.percentile,
-                time_taken: attempt.timeTaken,
-                correct_count: attempt.correctCount,
-                incorrect_count: attempt.incorrectCount,
-                unattempted_count: attempt.unattemptedCount,
-                answers: attempt.answers,
-                topic_analysis: attempt.topicAnalysis,
-                section_analysis: attempt.sectionAnalysis,
-              },
-            ])
-            .select()
-            .single();
+          // Prefer authoritative server-side scoring RPC when available
+          let data: any = null;
+          let error: any = null;
+
+          const rpcRes = await supabase.rpc('submit_coaching_test_attempt', {
+            p_test_id: attempt.testId,
+            p_test_name: attempt.testName,
+            p_exam_type: attempt.examType,
+            p_time_taken: attempt.timeTaken,
+            p_answers: attempt.answers || [],
+          });
+
+          if (!rpcRes.error && rpcRes.data) {
+            data = rpcRes.data;
+          } else {
+            // Fallback to direct insert (also protected by BEFORE INSERT trigger when deployed)
+            const insertRes = await supabase
+              .from('coaching_test_attempts')
+              .insert([
+                {
+                  user_id: initiatingUserId,
+                  test_id: attempt.testId,
+                  test_name: attempt.testName,
+                  exam_type: attempt.examType,
+                  score: attempt.score,
+                  max_score: attempt.maxScore ?? (attempt as any).max_score ?? 100,
+                  accuracy: attempt.accuracy,
+                  rank: attempt.rank,
+                  percentile: attempt.percentile,
+                  time_taken: attempt.timeTaken,
+                  correct_count: attempt.correctCount,
+                  incorrect_count: attempt.incorrectCount,
+                  unattempted_count: attempt.unattemptedCount,
+                  answers: attempt.answers,
+                  topic_analysis: attempt.topicAnalysis,
+                  section_analysis: attempt.sectionAnalysis,
+                },
+              ])
+              .select()
+              .single();
+            data = insertRes.data;
+            error = insertRes.error;
+          }
 
           // User-ID Guard: Discard state update if user logged out or switched during async insert
           if (useAuthStore.getState().currentUser?.id !== initiatingUserId) {
@@ -753,15 +806,32 @@ export const useCoachingStore = create<CoachingStore>()(
           }
 
           if (!error && data?.id) {
+            const verifiedAttempt: TestAttempt = {
+              ...newAttempt,
+              id: data.id,
+              date: data.created_at || localDate,
+              score: Number(data.score ?? newAttempt.score),
+              maxScore: Number(data.max_score ?? newAttempt.maxScore),
+              accuracy: Number(data.accuracy ?? newAttempt.accuracy),
+              rank: Number(data.rank ?? newAttempt.rank),
+              percentile: Number(data.percentile ?? newAttempt.percentile),
+              correctCount: Number(data.correct_count ?? newAttempt.correctCount),
+              incorrectCount: Number(data.incorrect_count ?? newAttempt.incorrectCount),
+              unattemptedCount: Number(data.unattempted_count ?? newAttempt.unattemptedCount),
+              answers: Array.isArray(data.answers) ? data.answers : newAttempt.answers,
+            };
+
             set((state) => ({
               testAttempts: state.testAttempts.map((t) =>
-                t.id === localId ? { ...t, id: data.id, date: data.created_at } : t
+                t.id === localId ? verifiedAttempt : t
               ),
             }));
+            return verifiedAttempt;
           }
         } catch (e) {
           console.warn('Coaching test attempt remote sync notice:', e);
         }
+        return newAttempt;
       },
 
       fetchUserCategoryAccess: async (forceRefresh = false) => {

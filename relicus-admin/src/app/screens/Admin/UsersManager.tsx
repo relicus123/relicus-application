@@ -22,16 +22,14 @@ import {
   Copy,
   Check,
   X,
-  Calendar,
   Phone,
   Mail,
   User as UserIcon,
   Sparkles,
-  Layers,
   FileCode,
   Activity,
+  ChevronLeft,
   ChevronRight,
-  TrendingUp,
   AlertTriangle,
 } from "lucide-react";
 import { supabase } from "../../services/supabaseClient";
@@ -120,10 +118,16 @@ export function UsersManager() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // Filters & Search
+  // Filters, Search & Pagination
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | "student" | "therapist" | "admin" | "suspended">("all");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "name" | "email">("newest");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, roleFilter, sortBy, pageSize]);
 
   // Modals & Drawers
   const [selectedUser, setSelectedUser] = useState<ProfileUser | null>(null);
@@ -180,10 +184,10 @@ export function UsersManager() {
         throw new Error("Supabase client is not initialized.");
       }
 
-      // 1. Fetch profiles table
+      // 1. Fetch profiles table with explicit columns
       const { data: profiles, error: pError } = await supabase
         .from("profiles")
-        .select("*")
+        .select("id, email, username, full_name, phone, avatar_url, role, status, created_at")
         .order("created_at", { ascending: false });
 
       if (pError) throw pError;
@@ -191,7 +195,9 @@ export function UsersManager() {
       // 2. Also check users table to merge any phone-registered app users
       let combined: ProfileUser[] = profiles || [];
       try {
-        const { data: legacyUsers } = await supabase.from("users").select("*");
+        const { data: legacyUsers } = await supabase
+          .from("users")
+          .select("id, email, username, phone, created_at");
         if (legacyUsers && legacyUsers.length > 0) {
           const profileIdSet = new Set(combined.map((u) => u.id));
           for (const u of legacyUsers) {
@@ -372,7 +378,7 @@ export function UsersManager() {
     }
   };
 
-  // User Provisioning
+  // User Provisioning (via admin-only Supabase Edge Function)
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -381,52 +387,28 @@ export function UsersManager() {
     try {
       const cleanEmail = createForm.email.trim().toLowerCase();
       const cleanUsername = createForm.username.trim() || cleanEmail.split("@")[0];
+      const password = createForm.password || "";
 
-      // Sign up via Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password: createForm.password || "Relicus@123",
-        options: {
-          data: {
-            username: cleanUsername,
-            full_name: createForm.full_name.trim(),
-            phone: createForm.phone.trim(),
-          },
+      if (password.length < 8) {
+        throw new Error("Initial password must be at least 8 characters long.");
+      }
+
+      const { data, error: fnError } = await supabase.functions.invoke("admin-users", {
+        body: {
+          action: "create",
+          email: cleanEmail,
+          password,
+          full_name: createForm.full_name.trim(),
+          username: cleanUsername,
+          phone: createForm.phone.trim(),
+          role: createForm.role,
         },
       });
 
-      if (authError) throw authError;
+      if (fnError) throw new Error(fnError.message || "Edge function admin-users failed");
+      if (!data?.success) throw new Error(data?.error || "Failed to create user.");
 
-      const newUserId = authData.user?.id;
-      if (newUserId) {
-        // Upsert into profiles
-        const { error: pErr } = await supabase.from("profiles").upsert([
-          {
-            id: newUserId,
-            email: cleanEmail,
-            username: cleanUsername,
-            full_name: createForm.full_name.trim(),
-            phone: createForm.phone.trim(),
-            role: createForm.role,
-            status: "active",
-          },
-        ]);
-        if (pErr) console.warn("Profile upsert notice:", pErr.message);
-
-        // Mirror in users table
-        try {
-          await supabase.from("users").upsert([
-            {
-              id: newUserId,
-              email: cleanEmail,
-              username: cleanUsername,
-              phone: createForm.phone.trim() || "+91 00000 00000",
-            },
-          ]);
-        } catch {}
-      }
-
-      setSuccess(`User ${cleanEmail} created successfully with role '${createForm.role}'.`);
+      setSuccess(data.message || `User ${cleanEmail} created successfully with role '${createForm.role}'.`);
       setIsAddModalOpen(false);
       setCreateForm({ email: "", password: "", full_name: "", username: "", phone: "", role: "student" });
       fetchUsers();
@@ -520,7 +502,7 @@ export function UsersManager() {
     }
   };
 
-  // Reset User Password
+  // Reset User Password (via admin-only Supabase Edge Function)
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userToActOn) return;
@@ -528,20 +510,24 @@ export function UsersManager() {
     setSuccess(null);
 
     try {
-      if (!newPasswordInput.trim()) {
-        throw new Error("Password cannot be empty.");
+      const trimmedPass = newPasswordInput.trim();
+      if (trimmedPass && trimmedPass.length < 8) {
+        throw new Error("New password must be at least 8 characters long.");
       }
 
-      // Try administrative update or send recovery email
-      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(userToActOn.email, {
-        redirectTo: window.location.origin + "/admin/login",
+      const { data, error: fnError } = await supabase.functions.invoke("admin-users", {
+        body: {
+          action: "reset_password",
+          userId: userToActOn.id,
+          email: userToActOn.email,
+          newPassword: trimmedPass || undefined,
+        },
       });
 
-      if (resetErr) {
-        console.warn("Could not dispatch recovery link, notifying admin:", resetErr.message);
-      }
+      if (fnError) throw new Error(fnError.message || "Edge function admin-users failed");
+      if (!data?.success) throw new Error(data?.error || "Failed to reset password.");
 
-      setSuccess(`Password reset sequence triggered for ${userToActOn.email}. Instructions sent to their email.`);
+      setSuccess(data.message || `Password reset completed for ${userToActOn.email}.`);
       setIsResetPassModalOpen(false);
       setNewPasswordInput("");
     } catch (err: any) {
@@ -549,7 +535,7 @@ export function UsersManager() {
     }
   };
 
-  // Delete User Cascade
+  // Delete User Cascade including auth.users (via admin-only Supabase Edge Function)
   const handleDeleteUser = async () => {
     if (!userToActOn) return;
     setError(null);
@@ -557,24 +543,15 @@ export function UsersManager() {
 
     try {
       const userId = userToActOn.id;
+      const { data, error: fnError } = await supabase.functions.invoke("admin-users", {
+        body: {
+          action: "delete",
+          userId,
+        },
+      });
 
-      // Clean up linked relational tables
-      await Promise.allSettled([
-        supabase.from("coaching_test_attempts").delete().eq("user_id", userId),
-        supabase.from("coaching_doubts").delete().eq("user_id", userId),
-        supabase.from("skills_certificate_requests").delete().eq("user_id", userId),
-        supabase.from("mood_entries").delete().eq("user_id", userId),
-        supabase.from("mindfulness_user_activities").delete().eq("user_id", userId),
-        supabase.from("mindfulness_journals").delete().eq("user_id", userId),
-        supabase.from("knownext_saved_items").delete().eq("user_id", userId),
-        supabase.from("knownext_profiles").delete().eq("user_id", userId),
-        supabase.from("tuition_students").delete().eq("user_id", userId),
-        supabase.from("users").delete().eq("id", userId),
-      ]);
-
-      // Delete from profiles
-      const { error: delErr } = await supabase.from("profiles").delete().eq("id", userId);
-      if (delErr) throw delErr;
+      if (fnError) throw new Error(fnError.message || "Edge function admin-users failed");
+      if (!data?.success) throw new Error(data?.error || "Failed to delete user.");
 
       setUsers((prev) => prev.filter((u) => u.id !== userId));
       if (selectedUser?.id === userId) {
@@ -582,7 +559,7 @@ export function UsersManager() {
         setInspectData(null);
       }
 
-      setSuccess(`User ${userToActOn.email} permanently erased from database.`);
+      setSuccess(data.message || `User ${userToActOn.email} permanently erased.`);
       setIsDeleteModalOpen(false);
       setUserToActOn(null);
     } catch (err: any) {
@@ -612,29 +589,40 @@ export function UsersManager() {
     }
   };
 
-  // Export to CSV
+  // Export to CSV with formula-injection neutralization & RFC4180 escaping
   const handleExportCSV = () => {
-    if (users.length === 0) return;
+    if (filteredUsers.length === 0) return;
+
+    const sanitizeCsvCell = (raw: unknown) => {
+      let str = String(raw ?? "");
+      if (/^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+
     const headers = ["User ID", "Full Name", "Username", "Email", "Phone", "Role", "Status", "Created At"];
     const rows = filteredUsers.map((u) => [
-      `"${u.id}"`,
-      `"${u.full_name || ""}"`,
-      `"${u.username || ""}"`,
-      `"${u.email || ""}"`,
-      `"${u.phone || ""}"`,
-      `"${u.role}"`,
-      `"${u.status || "active"}"`,
-      `"${new Date(u.created_at).toLocaleString()}"`,
+      sanitizeCsvCell(u.id),
+      sanitizeCsvCell(u.full_name || ""),
+      sanitizeCsvCell(u.username || ""),
+      sanitizeCsvCell(u.email || ""),
+      sanitizeCsvCell(u.phone || ""),
+      sanitizeCsvCell(u.role),
+      sanitizeCsvCell(u.status || "active"),
+      sanitizeCsvCell(u.created_at ? new Date(u.created_at).toLocaleString() : ""),
     ]);
 
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const csvText = [headers.join(","), ...rows.map((e) => e.join(","))].join("\r\n");
+    const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.href = url;
     link.setAttribute("download", `relicus_users_export_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Copy UID helper
@@ -683,6 +671,13 @@ export function UsersManager() {
         return 0;
       });
   }, [users, roleFilter, searchQuery, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedUsers = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredUsers.slice(start, start + pageSize);
+  }, [filteredUsers, safePage, pageSize]);
 
   return (
     <div className="space-y-6 animate-fade-in pb-12">
@@ -906,7 +901,7 @@ export function UsersManager() {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((user) => {
+                paginatedUsers.map((user) => {
                   const isSuspended = user.status === "suspended" || user.status === "banned";
                   const displayName = user.full_name || user.username || user.email?.split("@")[0] || "User";
                   const initial = displayName.charAt(0).toUpperCase();
@@ -1086,6 +1081,52 @@ export function UsersManager() {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Footer */}
+        {!loading && filteredUsers.length > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/70 px-6 py-4 text-xs dark:border-slate-800 dark:bg-slate-800/30">
+            <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+              <span>
+                Showing{" "}
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filteredUsers.length)}
+                </strong>{" "}
+                of <strong className="text-slate-800 dark:text-slate-200">{filteredUsers.length}</strong> users
+              </span>
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-[#1C4966] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                <option value={25}>25 / page</option>
+                <option value={50}>50 / page</option>
+                <option value={100}>100 / page</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Prev
+              </button>
+              <span className="px-2 font-semibold text-slate-600 dark:text-slate-300">
+                Page {safePage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Next <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ========================================================================= */}

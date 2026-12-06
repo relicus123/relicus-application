@@ -384,7 +384,7 @@ export function SkillsManager() {
 
       // 2. Insert Questions
       if (quizQuestions.length > 0) {
-        const questionsPayload = quizQuestions.map((q, idx) => ({
+        const questionsPayload = quizQuestions.map((q) => ({
           id: `q-${Math.random().toString(36).substr(2, 9)}`,
           quiz_id: quizId,
           question: q.question,

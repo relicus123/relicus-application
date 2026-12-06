@@ -13,9 +13,9 @@ export default function TeacherDashboard() {
   const router = useRouter();
 
   const stats = [
-    { label: "Total Students", value: "45", icon: Users, colors: ["#1C4966", "#5F8B70"] },
-    { label: "Classes Today", value: "3", icon: Calendar, colors: ["#5F8B70", "#8FBDD7"] },
-    { label: "Pending Reviews", value: "12", icon: FileText, colors: ["#8FBDD7", "#DDEEE3"] },
+    { label: "Total Students", value: "45", icon: Users, colors: ["#1C4966", "#5F8B70"] as const },
+    { label: "Classes Today", value: "3", icon: Calendar, colors: ["#5F8B70", "#8FBDD7"] as const },
+    { label: "Pending Reviews", value: "12", icon: FileText, colors: ["#8FBDD7", "#DDEEE3"] as const },
   ];
 
   const upcomingClasses = [

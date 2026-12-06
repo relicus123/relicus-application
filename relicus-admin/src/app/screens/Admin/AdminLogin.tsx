@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router";
 import { supabase } from "../../services/supabaseClient";
-import { ShieldCheck, Mail, Lock, AlertCircle, Sparkles } from "lucide-react";
+import { ShieldCheck, Mail, Lock, AlertCircle } from "lucide-react";
 
 export function AdminLogin() {
   const navigate = useNavigate();
@@ -16,41 +16,28 @@ export function AdminLogin() {
     setError(null);
 
     try {
-      console.log("1. Checking Supabase config...", { 
-        url: import.meta.env.VITE_SUPABASE_URL, 
-        hasKey: !!import.meta.env.VITE_SUPABASE_ANON_KEY 
-      });
-
       if (!supabase || !supabase.auth || !import.meta.env.VITE_SUPABASE_URL) {
         setError("Supabase not fully configured yet.");
         return;
       }
 
-      console.log("2. Signing in...", email);
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
 
       if (signInError) throw signInError;
-      console.log("3. Signed in successfully!", { user: data.user });
 
-      // Verify the user role is admin
-      console.log("4. Fetching profile for user ID:", data.user?.id);
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("role, id, email")
         .eq("id", data.user?.id)
         .single();
 
-      console.log("5. Profile query result:", { profile, profileError });
-      console.log("Profile error details:", JSON.stringify(profileError, null, 2));
-
       if (profileError || !profile || profile.role !== "admin") {
         throw new Error("Access Denied: Account does not have administrative privileges.");
       }
 
-      console.log("6. User is admin! Navigating...");
       navigate("/admin");
     } catch (err: any) {
       console.error("Login error:", err);

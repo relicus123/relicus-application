@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Trash2, Heart, Activity, CheckSquare, Edit2, Check, AlertCircle, X, Sparkles } from "lucide-react";
+import { Plus, Trash2, Heart, Activity, CheckSquare, Check, AlertCircle, X } from "lucide-react";
 import { supabase } from "../../services/supabaseClient";
 
 export function MindfulnessManager() {

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Upload, X, Loader2, Image as ImageIcon } from 'lucide-react';
-import { supabase } from '../services/supabaseClient';
+import { Upload, X, Loader2 } from 'lucide-react';
 import { uploadFileToCloudinary } from '../services/cloudinaryService';
 
 interface ImageUploadProps {

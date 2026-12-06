@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   TouchableOpacity,
@@ -94,6 +94,21 @@ export default function MockTest() {
     total: number;
     timeSpent: number;
   } | null>(null);
+
+  // Refs synced on every render so timer expiry and AppState proctoring auto-submit
+  // always read the latest answers/timeRemaining/questions without stale closures.
+  const questionsRef = useRef<QuestionItem[]>(questions);
+  const userAnswersRef = useRef<Record<number, number>>(userAnswers);
+  const timeRemainingRef = useRef<number>(timeRemaining);
+  const isSubmittedRef = useRef<boolean>(isSubmitted);
+  const violationsRef = useRef<number>(violations);
+  const handleSubmitRef = useRef<() => Promise<void>>(async () => {});
+
+  questionsRef.current = questions;
+  userAnswersRef.current = userAnswers;
+  timeRemainingRef.current = timeRemaining;
+  isSubmittedRef.current = isSubmitted;
+  violationsRef.current = violations;
 
   // Strict anti-screenshot and screen recording protection across Test Arena
   ScreenCapture.usePreventScreenCapture("coaching_test_arena");
@@ -207,9 +222,11 @@ export default function MockTest() {
       setTimeRemaining((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
-          handleSubmit();
+          timeRemainingRef.current = 0;
+          handleSubmitRef.current();
           return 0;
         }
+        timeRemainingRef.current = prev - 1;
         return prev - 1;
       });
     }, 1000);
@@ -221,29 +238,29 @@ export default function MockTest() {
     if (!isProctoredBool || isSubmitted || loading || showProctorGuide) return;
 
     const sub = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "background" || nextState === "inactive") {
-        setViolations((prev) => {
-          const count = prev + 1;
-          AsyncStorage.setItem(`coaching_test_violations_${id}`, String(count));
-          if (count >= 3) {
-            Alert.alert(
-              "Exam Disqualified / Auto-Submitted 🚨",
-              "You have left or minimized the test screen 3 times during this proctored examination. Your responses are being submitted now."
-            );
-            handleSubmit();
-          } else {
-            Alert.alert(
-              "Proctoring Violation Strike ⚠️",
-              `Strike ${count}/3: You navigated away from the proctored exam screen! Leaving the app or switching tasks is prohibited. 3 strikes will automatically submit your test.`
-            );
-          }
-          return count;
-        });
+      if ((nextState === "background" || nextState === "inactive") && !isSubmittedRef.current) {
+        const count = violationsRef.current + 1;
+        violationsRef.current = count;
+        setViolations(count);
+        AsyncStorage.setItem(`coaching_test_violations_${id}`, String(count)).catch(() => {});
+
+        if (count >= 3) {
+          Alert.alert(
+            "Exam Disqualified / Auto-Submitted 🚨",
+            "You have left or minimized the test screen 3 times during this proctored examination. Your responses are being submitted now."
+          );
+          handleSubmitRef.current();
+        } else {
+          Alert.alert(
+            "Proctoring Violation Strike ⚠️",
+            `Strike ${count}/3: You navigated away from the proctored exam screen! Leaving the app or switching tasks is prohibited. 3 strikes will automatically submit your test.`
+          );
+        }
       }
     });
 
     return () => sub.remove();
-  }, [isProctoredBool, isSubmitted, loading, showProctorGuide]);
+  }, [id, isProctoredBool, isSubmitted, loading, showProctorGuide]);
 
   const formatTime = (seconds: number) => {
     const hours = Math.floor(seconds / 3600);
@@ -292,14 +309,19 @@ export default function MockTest() {
   };
 
   const handleSubmit = async () => {
-    if (isSubmitted || questions.length === 0) return;
+    const activeQuestions = questionsRef.current;
+    if (isSubmittedRef.current || activeQuestions.length === 0) return;
+    isSubmittedRef.current = true;
+
+    const latestAnswers = userAnswersRef.current;
+    const latestRemaining = timeRemainingRef.current;
 
     let correct = 0;
     let incorrect = 0;
     let unattempted = 0;
 
-    questions.forEach((q, idx) => {
-      const selected = userAnswers[idx];
+    activeQuestions.forEach((q, idx) => {
+      const selected = latestAnswers[idx];
       if (selected === undefined || selected === null) {
         unattempted++;
       } else if (selected === q.correctAnswer) {
@@ -309,53 +331,62 @@ export default function MockTest() {
       }
     });
 
-    const scorePercent = Math.round((correct / questions.length) * 100);
-    const totalDuration = Number(duration) || (questions.length * 60);
-    const timeSpent = Math.max(0, totalDuration - timeRemaining);
+    const scorePercent = Math.round((correct / activeQuestions.length) * 100);
+    const totalDuration = Number(duration) || (activeQuestions.length * 60);
+    const timeSpent = Math.max(0, totalDuration - latestRemaining);
 
     const testAttemptData = {
       testId: String(id || "mock-test"),
       testName: String(title || "Mock Test"),
       examType: String(examType || "CUET"),
       score: correct,
-      maxScore: questions.length,
+      maxScore: activeQuestions.length,
       accuracy: scorePercent,
-      rank: Math.floor(Math.random() * 20) + 1,
+      rank: 1,
       percentile: scorePercent,
       timeTaken: timeSpent,
       correctCount: correct,
       incorrectCount: incorrect,
       unattemptedCount: unattempted,
-      answers: questions.map((q, idx) => ({
+      answers: activeQuestions.map((q, idx) => ({
         questionId: q.id,
-        selected: userAnswers[idx] ?? null,
+        selected: latestAnswers[idx] ?? null,
         correct: q.correctAnswer,
       })),
       topicAnalysis: [],
       sectionAnalysis: [],
     };
 
+    let recorded: any = null;
     try {
-      await addTestAttempt(testAttemptData);
+      recorded = await addTestAttempt(testAttemptData);
     } catch (e) {
       console.error("Failed to record test attempt:", e);
     }
 
     try {
-      AsyncStorage.removeItem(`coaching_test_start_${id}`);
-      AsyncStorage.removeItem(`coaching_test_violations_${id}`);
+      await AsyncStorage.removeItem(`coaching_test_start_${id}`);
+      await AsyncStorage.removeItem(`coaching_test_violations_${id}`);
     } catch (_) {}
 
+    const finalCorrect = recorded?.correctCount ?? correct;
+    const finalIncorrect = recorded?.incorrectCount ?? incorrect;
+    const finalUnattempted = recorded?.unattemptedCount ?? unattempted;
+    const finalTotal = recorded?.maxScore ?? activeQuestions.length;
+    const finalScorePercent = recorded?.accuracy ?? scorePercent;
+
     setResult({
-      scorePercent,
-      correct,
-      incorrect,
-      unattempted,
-      total: questions.length,
+      scorePercent: finalScorePercent,
+      correct: finalCorrect,
+      incorrect: finalIncorrect,
+      unattempted: finalUnattempted,
+      total: finalTotal,
       timeSpent,
     });
     setIsSubmitted(true);
   };
+
+  handleSubmitRef.current = handleSubmit;
 
   const handleRetake = () => {
     if (isOneTimeOnly) {

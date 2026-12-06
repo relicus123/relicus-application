@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { BookOpen, GraduationCap, Compass, HelpCircle, ShieldCheck, Heart, Users } from "lucide-react";
 import { supabase } from "../../services/supabaseClient";
@@ -141,7 +141,7 @@ export function AdminOverview() {
                   <Icon className="h-6 w-6" />
                 </div>
                 <span className="text-xs font-semibold text-slate-400 group-hover:text-slate-500 dark:text-slate-500">
-                  {card.stats}
+                  {loading ? "Loading..." : card.stats}
                 </span>
               </div>
               <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 group-hover:text-[#1C4966] dark:group-hover:text-[#8FBDD7] transition">

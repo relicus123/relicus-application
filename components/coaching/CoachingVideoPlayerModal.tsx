@@ -244,6 +244,10 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
   }, [visible, videoType, playing, isWatched, handleMarkAsWatched]);
 
   // 5. HTML5 WebView Player for Direct MP4 / Web Videos
+  const escapeHtmlAttr = (val: string) =>
+    val.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  const safeVideoUrl = video?.url ? escapeHtmlAttr(video.url) : "";
   const directVideoHtml = video
     ? `
     <!DOCTYPE html>
@@ -258,7 +262,7 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
       </head>
       <body>
         <video id="player" playsinline controls autoplay>
-          <source src="${video.url}" type="video/mp4">
+          <source src="${safeVideoUrl}" type="video/mp4">
           Your browser does not support HTML5 video.
         </video>
         <script>

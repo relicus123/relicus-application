@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../../services/supabaseClient";
-import { Plus, Edit2, Trash2, Compass, Check, AlertCircle, X, Sparkles, MapPin } from "lucide-react";
+import { Plus, Edit2, Trash2, Compass, Check, AlertCircle, X } from "lucide-react";
 
 // Sandbox fallback data removed as per production directive
 

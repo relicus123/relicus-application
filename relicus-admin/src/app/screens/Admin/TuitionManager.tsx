@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Trash2, Edit2, Users, BookOpen, FileText, Check, AlertCircle, X } from "lucide-react";
+import { Plus, Trash2, BookOpen, FileText, Check, AlertCircle, X } from "lucide-react";
 import { supabase } from "../../services/supabaseClient";
 
 export function TuitionManager() {

@@ -1,3 +1,5 @@
+import { supabase } from "./supabaseClient";
+
 export interface MegaTestEmailPayload {
   recipients: string[];
   testName: string;
@@ -16,7 +18,23 @@ export interface EmailDispatchResult {
   recipientCount?: number;
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function generateMegaTestEmailHtml(payload: MegaTestEmailPayload): string {
+  const safeExamName = escapeHtml(payload.examName);
+  const safeTestName = escapeHtml(payload.testName);
+  const safeDate = escapeHtml(payload.date);
+  const safeStartTime = escapeHtml(payload.startTime);
+  const safeEndTime = escapeHtml(payload.endTime);
+  const safeDuration = escapeHtml(payload.duration);
+
   return `
 <!DOCTYPE html>
 <html>
@@ -41,7 +59,7 @@ export function generateMegaTestEmailHtml(payload: MegaTestEmailPayload): string
                 Scheduled Mega Test
               </h1>
               <p style="color: #93c5fd; font-size: 14px; margin: 0; font-weight: 500;">
-                Course: ${payload.examName}
+                Course: ${safeExamName}
               </p>
             </td>
           </tr>
@@ -53,7 +71,7 @@ export function generateMegaTestEmailHtml(payload: MegaTestEmailPayload): string
                 Dear Student,
               </p>
               <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 24px 0;">
-                Your scheduled Mega Test <strong>"${payload.testName}"</strong> for <strong>${payload.examName}</strong> is ready. Please review the official schedule details below:
+                Your scheduled Mega Test <strong>"${safeTestName}"</strong> for <strong>${safeExamName}</strong> is ready. Please review the official schedule details below:
               </p>
 
               <!-- Exam Info Box -->
@@ -63,15 +81,15 @@ export function generateMegaTestEmailHtml(payload: MegaTestEmailPayload): string
                     <table width="100%" border="0" cellspacing="0" cellpadding="0">
                       <tr>
                         <td style="padding: 8px 0; font-size: 13px; color: #64748b; font-weight: 600;" width="35%">📅 Exam Date:</td>
-                        <td style="padding: 8px 0; font-size: 14px; color: #0f172a; font-weight: 700;">${payload.date}</td>
+                        <td style="padding: 8px 0; font-size: 14px; color: #0f172a; font-weight: 700;">${safeDate}</td>
                       </tr>
                       <tr>
                         <td style="padding: 8px 0; font-size: 13px; color: #64748b; font-weight: 600;">⏰ Time Window:</td>
-                        <td style="padding: 8px 0; font-size: 14px; color: #0f172a; font-weight: 700;">${payload.startTime} – ${payload.endTime}</td>
+                        <td style="padding: 8px 0; font-size: 14px; color: #0f172a; font-weight: 700;">${safeStartTime} – ${safeEndTime}</td>
                       </tr>
                       <tr>
                         <td style="padding: 8px 0; font-size: 13px; color: #64748b; font-weight: 600;">⏱️ Duration:</td>
-                        <td style="padding: 8px 0; font-size: 14px; color: #0f172a; font-weight: 700;">${payload.duration}</td>
+                        <td style="padding: 8px 0; font-size: 14px; color: #0f172a; font-weight: 700;">${safeDuration}</td>
                       </tr>
                       <tr>
                         <td style="padding: 8px 0; font-size: 13px; color: #64748b; font-weight: 600;">🛡️ Proctoring:</td>
@@ -99,7 +117,7 @@ export function generateMegaTestEmailHtml(payload: MegaTestEmailPayload): string
               </table>
 
               <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 24px 0;">
-                Please log into the <strong>Relicus Mobile App</strong> and navigate to <em>Entrance Coaching &rarr; ${payload.examName} &rarr; Tests</em> to access your test at the scheduled time.
+                Please log into the <strong>Relicus Mobile App</strong> and navigate to <em>Entrance Coaching &rarr; ${safeExamName} &rarr; Tests</em> to access your test at the scheduled time.
               </p>
 
               <p style="font-size: 13px; line-height: 1.5; color: #64748b; margin: 0;">
@@ -114,7 +132,7 @@ export function generateMegaTestEmailHtml(payload: MegaTestEmailPayload): string
             <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px 28px; text-align: center;">
               <p style="margin: 0; font-size: 11px; color: #94a3b8;">
                 Relicus Learning Platform • Official Notification Service<br>
-                This automated email was dispatched to enrolled students of ${payload.examName}.
+                This automated email was dispatched to enrolled students of ${safeExamName}.
               </p>
             </td>
           </tr>
@@ -130,13 +148,13 @@ export function generateMegaTestEmailHtml(payload: MegaTestEmailPayload): string
 
 export async function sendAutomatedMegaTestEmail(payload: MegaTestEmailPayload): Promise<EmailDispatchResult> {
   const validRecipients = (payload.recipients || [])
-    .map(r => r.trim())
-    .filter(r => r && r.includes('@'));
+    .map((r) => r.trim())
+    .filter((r) => r && r.includes("@"));
 
   if (validRecipients.length === 0) {
     return {
       success: false,
-      error: 'No enrolled student email addresses found to send to.'
+      error: "No enrolled student email addresses found to send to.",
     };
   }
 
@@ -164,38 +182,34 @@ Relicus Entrance Coaching Team
   `.trim();
 
   try {
-    // Security Finding #5: include shared-secret Bearer token for /api/send-email auth
-    const emailSecret = import.meta.env.VITE_EMAIL_API_SECRET || '';
-    const response = await fetch('/api/send-email', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(emailSecret ? { 'Authorization': `Bearer ${emailSecret}` } : {})
-      },
-      body: JSON.stringify({
+    const { data, error } = await supabase.functions.invoke("send-email", {
+      body: {
         recipients: validRecipients,
         subject,
         html: htmlContent,
-        text: textContent
-      })
+        text: textContent,
+        megaTest: payload,
+      },
     });
 
-    const data = await response.json();
+    if (error) {
+      throw new Error(error.message || "Edge function send-email failed");
+    }
 
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || `HTTP error ${response.status}`);
+    if (!data?.success) {
+      throw new Error(data?.error || "Failed to dispatch email via Edge Function");
     }
 
     return {
       success: true,
-      recipientCount: validRecipients.length,
-      message: `Automated email successfully sent to ${validRecipients.length} enrolled student(s)!`
+      recipientCount: data.recipientCount ?? validRecipients.length,
+      message: `Automated email successfully sent to ${data.recipientCount ?? validRecipients.length} enrolled student(s)!`,
     };
   } catch (err: any) {
-    console.error('Error in sendAutomatedMegaTestEmail:', err);
+    console.error("Error in sendAutomatedMegaTestEmail:", err);
     return {
       success: false,
-      error: err.message || 'Failed to dispatch email automatically'
+      error: err.message || "Failed to dispatch email automatically. Ensure the 'send-email' Edge Function is deployed.",
     };
   }
 }

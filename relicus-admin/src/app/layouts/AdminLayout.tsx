@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { supabase } from "../services/supabaseClient";
 import { LayoutDashboard, BookOpen, GraduationCap, Compass, LogOut, ShieldAlert, ShieldCheck, Loader2, Users, Heart } from "lucide-react";
@@ -13,35 +13,27 @@ export function AdminLayout() {
   useEffect(() => {
     async function checkAuth() {
       try {
-        console.log("[AdminLayout] 1. Checking auth...");
-        if (!supabase || !supabase.auth) {
-          console.error("[AdminLayout] Supabase not fully configured.");
+        if (!supabase || !supabase.auth || !import.meta.env.VITE_SUPABASE_URL) {
           setAuthorized(false);
           setLoading(false);
           return;
         }
 
         const { data: { session } } = await supabase.auth.getSession();
-        console.log("[AdminLayout] 2. Got session:", { hasSession: !!session, userId: session?.user?.id });
         if (!session) {
           navigate("/admin/login");
           return;
         }
 
-        console.log("[AdminLayout] 3. Fetching profile for user ID:", session.user.id);
         const { data: profile, error } = await supabase
           .from("profiles")
           .select("role, id, email")
           .eq("id", session.user.id)
           .single();
-        console.log("[AdminLayout] 4. Profile query result:", { profile, error });
 
         if (error || !profile || profile.role !== "admin") {
-          // Not an admin
-          console.log("[AdminLayout] 5. Not an admin!");
           setAuthorized(false);
         } else {
-          console.log("[AdminLayout] 5. User is admin!");
           setAuthorized(true);
           setUserEmail(session.user.email ?? null);
         }

@@ -100,6 +100,14 @@ export default function Landing() {
 
   // Custom Dialog State
   const [dialogConfig, setDialogConfig] = useState<DialogConfig | null>(null);
+  const handledLogoutRef = React.useRef(false);
+  const hasNavigatedHomeRef = React.useRef(false);
+
+  const navigateHomeOnce = React.useCallback(() => {
+    if (hasNavigatedHomeRef.current) return;
+    hasNavigatedHomeRef.current = true;
+    router.replace("/(tabs)/home");
+  }, [router]);
 
   React.useEffect(() => {
     if (params.mode === "reset_password") {
@@ -119,17 +127,31 @@ export default function Landing() {
     };
   }, [params.mode]);
 
+  // Clear stale currentUser once when arriving via explicit logout redirect,
+  // without re-wiping currentUser after a subsequent login on the same route.
   React.useEffect(() => {
-    if (params.logout === "true" || params.mode === "reset_password" || resetStep === "link_new_password") {
-      if (params.logout === "true") {
-        useAuthStore.setState({ currentUser: null });
-      }
+    if (params.logout === "true" && !handledLogoutRef.current) {
+      handledLogoutRef.current = true;
+      useAuthStore.setState({ currentUser: null, isLoading: false });
+      try {
+        router.setParams({ logout: undefined } as any);
+      } catch {}
+    }
+  }, [params.logout, router]);
+
+  React.useEffect(() => {
+    if (params.mode === "reset_password" || resetStep === "link_new_password") {
+      return;
+    }
+    if (params.logout === "true" && !handledLogoutRef.current) {
       return;
     }
     if (currentUser) {
-      router.replace("/(tabs)/home");
+      navigateHomeOnce();
+    } else {
+      hasNavigatedHomeRef.current = false;
     }
-  }, [currentUser, params.logout, params.mode, resetStep]);
+  }, [currentUser, params.logout, params.mode, resetStep, navigateHomeOnce]);
 
   const showAlert = (
     title: string,
@@ -198,7 +220,7 @@ export default function Landing() {
 
       setIsSubmitting(true);
       try {
-        const user = await authStore.signup(email.trim(), password, username.trim());
+        await authStore.signup(email.trim(), password, username.trim());
         const { data: sessionData } = await supabase.auth.getSession();
         
         if (!sessionData.session) {
@@ -217,7 +239,7 @@ export default function Landing() {
           return;
         }
 
-        router.replace("/(tabs)/home");
+        navigateHomeOnce();
       } catch (err: any) {
         showAlert("Sign Up Failed", formatAuthError(err), undefined, "error");
       } finally {
@@ -227,7 +249,7 @@ export default function Landing() {
       setIsSubmitting(true);
       try {
         await authStore.login(email.trim(), password);
-        router.replace("/(tabs)/home");
+        navigateHomeOnce();
       } catch (err: any) {
         const errorMsg = formatAuthError(err);
         if (errorMsg.includes("Google") || errorMsg.includes("Forgot Password")) {
@@ -276,7 +298,7 @@ export default function Landing() {
     try {
       const user = await authStore.loginWithGoogle();
       if (user) {
-        router.replace("/(tabs)/home");
+        navigateHomeOnce();
       }
     } catch (err: any) {
       const msg = formatAuthError(err);

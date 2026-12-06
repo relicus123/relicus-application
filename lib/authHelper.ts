@@ -1,8 +1,8 @@
-import * as Linking from "expo-linking";
 import { Alert, Platform } from "react-native";
 import { supabase } from "./supabase";
 import { useAuthStore } from "../store/auth.store";
 import { formatAuthError } from "./errorHandler";
+import { logCrashlyticsBreadcrumb, recordCrashlyticsError } from "./crashlytics";
 
 let lastProcessedUrl: string | null = null;
 
@@ -20,7 +20,7 @@ export async function handleIncomingAuthUrl(url: string): Promise<boolean> {
   lastProcessedUrl = url;
 
   try {
-    console.log("[Auth] Incoming deep link URL:", url);
+    logCrashlyticsBreadcrumb("auth_incoming_deeplink");
 
     // 1. Check for error in redirect URL
     if (url.includes("error_description=")) {
@@ -57,44 +57,47 @@ export async function handleIncomingAuthUrl(url: string): Promise<boolean> {
 
     // 4. Exchange PKCE code
     if (code) {
-      console.log("[Auth] Exchanging PKCE code for session...");
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) {
         console.error("[Auth] PKCE exchange error:", error.message);
+        recordCrashlyticsError(error, "auth_pkce_exchange");
         return false;
       }
       if (data?.session) {
-        console.log("[Auth] PKCE session established successfully!");
         if (Platform.OS === "web" && typeof window !== "undefined" && window.history) {
           window.history.replaceState(null, "", window.location.pathname);
         }
-        await useAuthStore.getState().hydrate();
+        if (!useAuthStore.getState().isLoading) {
+          await useAuthStore.getState().hydrate();
+        }
         return true;
       }
     }
 
     // 5. Explicit session tokens
     if (accessToken && refreshToken) {
-      console.log("[Auth] Setting session from redirect tokens...");
       const { data, error } = await supabase.auth.setSession({
         access_token: accessToken,
         refresh_token: refreshToken,
       });
       if (error) {
         console.error("[Auth] setSession error:", error.message);
+        recordCrashlyticsError(error, "auth_set_session");
         return false;
       }
       if (data?.session) {
-        console.log("[Auth] Session established from tokens!");
         if (Platform.OS === "web" && typeof window !== "undefined" && window.history) {
           window.history.replaceState(null, "", window.location.pathname);
         }
-        await useAuthStore.getState().hydrate();
+        if (!useAuthStore.getState().isLoading) {
+          await useAuthStore.getState().hydrate();
+        }
         return true;
       }
     }
   } catch (err) {
     console.error("[Auth] Unexpected error processing auth URL:", err);
+    recordCrashlyticsError(err, "auth_incoming_url_unexpected");
   }
 
   return false;

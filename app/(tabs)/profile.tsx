@@ -86,10 +86,11 @@ export default function ProfileScreen() {
   };
 
   useEffect(() => {
+    if (!userId) return;
     coachingStore.fetchCoachingData().then(() => {
       coachingStore.recordDailyActivity();
     });
-  }, []);
+  }, [userId]);
 
   const testAttempts = coachingStore.testAttempts || [];
   const learningStreak = coachingStore.learningStreak ?? 0;
@@ -114,7 +115,7 @@ export default function ProfileScreen() {
       icon: User,
       label: "Edit Profile",
       description: "Update your information",
-      colors: ["#FFFFFF", "#EDF5F8"],
+      colors: ["#FFFFFF", "#EDF5F8"] as const,
       iconColor: "#1C4966",
       onPress: () => {
         setTempName(name);
@@ -127,7 +128,7 @@ export default function ProfileScreen() {
       icon: Smartphone,
       label: "Devices & Security",
       description: "Manage your 2 active logged-in devices",
-      colors: ["#F0FDF4", "#DCFCE7"],
+      colors: ["#F0FDF4", "#DCFCE7"] as const,
       iconColor: "#15803D",
       onPress: () => {
         setShowDevicesModal(true);
@@ -138,7 +139,7 @@ export default function ProfileScreen() {
       icon: Bell,
       label: "Notifications",
       description: "Faculty announcements & alerts",
-      colors: ["#F0F7FF", "#DBEAFE"],
+      colors: ["#F0F7FF", "#DBEAFE"] as const,
       iconColor: "#1C4966",
       onPress: () => router.push("/(tabs)/notifications" as any),
     },
@@ -146,7 +147,7 @@ export default function ProfileScreen() {
       icon: Shield,
       label: "Privacy Policy",
       description: "Terms, privacy & student data protection",
-      colors: ["#F0F7FF", "#DBEAFE"],
+      colors: ["#F0F7FF", "#DBEAFE"] as const,
       iconColor: "#1C4966",
       onPress: () => router.push("/profile/privacy" as any),
     },

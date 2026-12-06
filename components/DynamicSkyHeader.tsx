@@ -117,7 +117,7 @@ export default function DynamicSkyHeader({
     <View style={styles.container}>
       {/* 1. Deep Atmospheric Sky Gradient */}
       <LinearGradient
-        colors={skyTheme.gradient as unknown as string[]}
+        colors={skyTheme.gradient}
         start={{ x: 0.1, y: 0 }}
         end={{ x: 0.9, y: 1 }}
         style={StyleSheet.absoluteFillObject}

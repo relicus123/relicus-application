@@ -20,6 +20,7 @@
     "node_modules",
     "relicus-admin",
     "relicus-admin-src",
-    "relicus-native"
+    "relicus-native",
+    "supabase"
   ]
 }

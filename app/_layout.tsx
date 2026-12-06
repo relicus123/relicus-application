@@ -12,14 +12,26 @@ import { handleIncomingAuthUrl } from "../lib/authHelper";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getOrCreateDeviceId, isCurrentDeviceActive, registerCurrentDevice } from "../lib/deviceService";
 import { GlobalDialogHost } from "../components/CustomDialog";
+import {
+  installGlobalCrashlyticsHandlers,
+  logCrashlyticsBreadcrumb,
+  recordCrashlyticsError,
+  setCrashlyticsUser,
+} from "../lib/crashlytics";
 import "../lib/customAlert";
 import "../global.css";
+
+installGlobalCrashlyticsHandlers();
 
 if (typeof (StyleSheet as any).setFlag === "function") {
   (StyleSheet as any).setFlag("darkMode", "class");
 }
 
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    recordCrashlyticsError(error, "react_error_boundary");
+  }, [error]);
+
   return (
     <View style={{ flex: 1, backgroundColor: "#fdf7ff", justifyContent: "center", alignItems: "center", padding: 24 }}>
       <Text style={{ fontSize: 20, fontWeight: "bold", color: "#4f378a", marginBottom: 8 }}>
@@ -105,10 +117,20 @@ export default function RootLayout() {
 
     // 2. Global listener for Supabase auth events
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
-      console.log("[Auth Event]:", event, !!session?.user);
+      logCrashlyticsBreadcrumb(`supabase_auth_event=${event}`);
       if (session?.user && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED")) {
-        await useAuthStore.getState().hydrate();
+        const authState = useAuthStore.getState();
+        // Skip redundant overlapping hydrate while explicit login/signup/OAuth is in progress,
+        // or when a token refresh occurs for the already-hydrated user.
+        if (authState.isLoading) {
+          return;
+        }
+        if (event === "TOKEN_REFRESHED" && authState.currentUser?.id === session.user.id) {
+          return;
+        }
+        await authState.hydrate();
       } else if (event === "SIGNED_OUT") {
+        setCrashlyticsUser(null);
         useAuthStore.setState({ currentUser: null });
       }
     });

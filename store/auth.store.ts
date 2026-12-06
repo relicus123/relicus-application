@@ -12,6 +12,12 @@ import {
   removeCurrentDevice,
   getOrCreateDeviceId,
 } from "../lib/deviceService";
+import {
+  logCrashlyticsBreadcrumb,
+  recordCrashlyticsError,
+  setCrashlyticsAttribute,
+  setCrashlyticsUser,
+} from "../lib/crashlytics";
 WebBrowser.maybeCompleteAuthSession();
 
 export interface User {
@@ -43,6 +49,37 @@ interface AuthState {
   updateUserPassword: (newPassword: string) => Promise<void>;
 }
 
+let inFlightHydratePromise: Promise<void> | null = null;
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function isInvalidSessionAuthError(error: any): boolean {
+  const status = error?.status;
+  const code = String(error?.code || "").toLowerCase();
+  const msg = String(error?.message || "").toLowerCase();
+  if (status === 401 || status === 403) return true;
+  return (
+    code === "user_not_found" ||
+    code === "invalid_jwt" ||
+    msg.includes("user from sub claim in jwt does not exist") ||
+    msg.includes("invalid refresh token") ||
+    msg.includes("refresh token not found") ||
+    msg.includes("jwt expired")
+  );
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
@@ -52,6 +89,7 @@ export const useAuthStore = create<AuthState>()(
 
       signup: async (email, password, username, phone) => {
         set({ isLoading: true });
+        logCrashlyticsBreadcrumb("auth_signup_started");
         try {
           const cleanEmail = email.trim().toLowerCase();
           const cleanUsername = username.trim();
@@ -85,18 +123,28 @@ export const useAuthStore = create<AuthState>()(
           };
 
           // Upsert into profiles table
-          await supabase.from("profiles").upsert([profileData], { onConflict: "id" });
+          await withTimeout(
+            Promise.resolve(supabase.from("profiles").upsert([profileData], { onConflict: "id" })),
+            8000,
+            "profiles_upsert"
+          ).catch((e) => console.warn("[Auth] profiles upsert notice:", e?.message || e));
 
           // Also mirror into legacy users table for backwards-compatibility
           try {
-            await supabase.from("users").upsert([
-              {
-                id: userId,
-                email: cleanEmail,
-                username: cleanUsername || cleanEmail.split("@")[0],
-                phone: phone?.trim() || "+91 98765 43210",
-              }
-            ], { onConflict: "id" });
+            await withTimeout(
+              Promise.resolve(
+                supabase.from("users").upsert([
+                  {
+                    id: userId,
+                    email: cleanEmail,
+                    username: cleanUsername || cleanEmail.split("@")[0],
+                    phone: phone?.trim() || "+91 98765 43210",
+                  },
+                ], { onConflict: "id" })
+              ),
+              6000,
+              "users_upsert"
+            );
           } catch {}
 
           const user: User = {
@@ -108,17 +156,21 @@ export const useAuthStore = create<AuthState>()(
             created_at: authData.user.created_at,
           };
 
-          set({ currentUser: user, isLoading: false });
-
-          // Register device session with Supabase (enforces max 2 devices)
+          // Register device session with bounded timeout before completing loading state
           try {
-            await registerCurrentDevice();
+            await withTimeout(registerCurrentDevice(), 5000, "register_device_signup");
           } catch (devErr) {
             console.warn("[Auth] Device registration error during signup:", devErr);
           }
 
+          setCrashlyticsUser(user.id);
+          setCrashlyticsAttribute("auth_method", "signup");
+          logCrashlyticsBreadcrumb("auth_signup_succeeded");
+          set({ currentUser: user, isLoading: false, isHydrated: true });
+
           return user;
         } catch (error: any) {
+          recordCrashlyticsError(error, "auth_signup_failed");
           set({ isLoading: false });
           throw new Error(formatAuthError(error));
         }
@@ -126,6 +178,7 @@ export const useAuthStore = create<AuthState>()(
 
       login: async (email, password) => {
         set({ isLoading: true });
+        logCrashlyticsBreadcrumb("auth_login_started");
         try {
           const cleanEmail = email.trim().toLowerCase();
 
@@ -143,12 +196,24 @@ export const useAuthStore = create<AuthState>()(
             throw new Error("Invalid login credentials.");
           }
 
-          // Fetch profile row
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("*")
-            .eq("id", userId)
-            .maybeSingle();
+          // Fetch profile row (bounded so slow profile query cannot stall login indefinitely)
+          let profile: any = null;
+          try {
+            const profileRes = await withTimeout(
+              Promise.resolve(
+                supabase
+                  .from("profiles")
+                  .select("*")
+                  .eq("id", userId)
+                  .maybeSingle()
+              ),
+              8000,
+              "login_profile_fetch"
+            );
+            profile = profileRes.data;
+          } catch (profErr) {
+            console.warn("[Auth] Profile fetch during login fell back to auth metadata:", profErr);
+          }
 
           const username =
             profile?.username ||
@@ -165,17 +230,21 @@ export const useAuthStore = create<AuthState>()(
             created_at: authData.user.created_at,
           };
 
-          set({ currentUser: user, isLoading: false });
-
-          // Register device session with Supabase (enforces max 2 devices)
+          // Register device session with bounded timeout before completing navigation
           try {
-            await registerCurrentDevice();
+            await withTimeout(registerCurrentDevice(), 5000, "register_device_login");
           } catch (devErr) {
             console.warn("[Auth] Device registration error during login:", devErr);
           }
 
+          setCrashlyticsUser(user.id);
+          setCrashlyticsAttribute("auth_method", "password");
+          logCrashlyticsBreadcrumb("auth_login_succeeded");
+          set({ currentUser: user, isLoading: false, isHydrated: true });
+
           return user;
         } catch (error: any) {
+          recordCrashlyticsError(error, "auth_login_failed");
           set({ isLoading: false });
           throw error;
         }
@@ -183,6 +252,7 @@ export const useAuthStore = create<AuthState>()(
 
       loginWithGoogle: async () => {
         set({ isLoading: true });
+        logCrashlyticsBreadcrumb("auth_google_login_started");
         try {
           if (Platform.OS === "web") {
             const { error } = await supabase.auth.signInWithOAuth({
@@ -223,10 +293,18 @@ export const useAuthStore = create<AuthState>()(
 
             if (res.type === "cancel" || res.type === "dismiss") {
               // On Android, Custom Tabs can dismiss when the deep link switches back to the app.
-              // Wait briefly for the deep link or session listener to record the session.
-              await new Promise((resolve) => setTimeout(resolve, 1000));
-              const { data: checkSession } = await supabase.auth.getSession();
-              if (!checkSession?.session?.user) {
+              // Poll briefly for deep-link exchange or session establishment (up to 2.5s).
+              let foundSessionUser = null;
+              for (let attempt = 0; attempt < 10; attempt++) {
+                await new Promise((resolve) => setTimeout(resolve, 250));
+                const { data: checkSession } = await supabase.auth.getSession();
+                if (checkSession?.session?.user) {
+                  foundSessionUser = checkSession.session.user;
+                  break;
+                }
+              }
+              if (!foundSessionUser) {
+                logCrashlyticsBreadcrumb("auth_google_login_cancelled");
                 set({ isLoading: false });
                 return null;
               }
@@ -289,11 +367,21 @@ export const useAuthStore = create<AuthState>()(
           const authUser = sessionData.session?.user;
 
           if (authUser) {
-            const { data: profile } = await supabase
-              .from("profiles")
-              .select("*")
-              .eq("id", authUser.id)
-              .maybeSingle();
+            let profile: any = null;
+            try {
+              const profileRes = await withTimeout(
+                Promise.resolve(
+                  supabase
+                    .from("profiles")
+                    .select("*")
+                    .eq("id", authUser.id)
+                    .maybeSingle()
+                ),
+                8000,
+                "google_profile_fetch"
+              );
+              profile = profileRes.data;
+            } catch {}
 
             const username =
               profile?.username ||
@@ -314,24 +402,33 @@ export const useAuthStore = create<AuthState>()(
 
             // Ensure profile exists in profiles table
             try {
-              await supabase.from("profiles").upsert([
-                {
-                  id: authUser.id,
-                  email: user.email,
-                  username: user.username,
-                  role: "student",
-                }
-              ], { onConflict: "id" });
+              await withTimeout(
+                Promise.resolve(
+                  supabase.from("profiles").upsert([
+                    {
+                      id: authUser.id,
+                      email: user.email,
+                      username: user.username,
+                      role: "student",
+                    },
+                  ], { onConflict: "id" })
+                ),
+                6000,
+                "google_profile_upsert"
+              );
             } catch {}
 
-            set({ currentUser: user, isLoading: false });
-
-            // Register device session with Supabase (enforces max 2 devices)
+            // Register device session with bounded timeout
             try {
-              await registerCurrentDevice();
+              await withTimeout(registerCurrentDevice(), 5000, "register_device_google");
             } catch (devErr) {
               console.warn("[Auth] Device registration error during google login:", devErr);
             }
+
+            setCrashlyticsUser(user.id);
+            setCrashlyticsAttribute("auth_method", "google");
+            logCrashlyticsBreadcrumb("auth_google_login_succeeded");
+            set({ currentUser: user, isLoading: false, isHydrated: true });
 
             return user;
           }
@@ -339,20 +436,23 @@ export const useAuthStore = create<AuthState>()(
           set({ isLoading: false });
           throw new Error("Unable to establish session. Please check your network and try again.");
         } catch (error: any) {
+          recordCrashlyticsError(error, "auth_google_login_failed");
           set({ isLoading: false });
           throw new Error(formatAuthError(error));
         }
       },
 
       logout: async () => {
+        logCrashlyticsBreadcrumb("auth_logout_started");
         // 0. Remove device registration from server so another device slot is freed
         try {
-          await removeCurrentDevice();
+          await withTimeout(removeCurrentDevice(), 3000, "remove_device_logout");
         } catch {}
 
         // 1. Immediately reset currentUser in memory so no rebound can ever happen
         // This also invalidates all in-flight request guards across all stores
-        set({ currentUser: null });
+        set({ currentUser: null, isLoading: false });
+        setCrashlyticsUser(null);
 
         // 2. Clear user-private Zustand state across all stores
         try {
@@ -393,14 +493,6 @@ export const useAuthStore = create<AuthState>()(
         }
 
         // 3. Purge persisted private storage keys
-        // - relicus-auth-storage: completely private (currentUser)
-        // - relicus-tuition-storage: completely private (student/parent profile, assignments)
-        // - knownext-store: completely private (saved careers, goals, roadmaps)
-        // - relicus-notifications-storage: user-targeted notifications
-        // - relicus-skills-storage: user enrollments, progress, certificates (courses are fetched fresh from Supabase)
-        // NOTE: Coaching (relicus-coaching-storage) and Mindfulness (relicus-mindfulness-storage) contain
-        // valuable public catalog data (exams, subjects, chapters, notes, activities, affirmations) which was
-        // sanitized by resetUserSpecificData(); their storage keys are preserved to retain public catalog cache.
         try {
           await Promise.all([
             AsyncStorage.removeItem("relicus-auth-storage"),
@@ -420,10 +512,11 @@ export const useAuthStore = create<AuthState>()(
 
         // 5. Invalidate server-side session in background
         try {
-          await supabase.auth.signOut();
+          await withTimeout(supabase.auth.signOut(), 3000, "remote_signout");
         } catch (err) {
           console.warn("Sign out remote note:", err);
         }
+        logCrashlyticsBreadcrumb("auth_logout_completed");
       },
 
       deleteAccount: async () => {
@@ -474,98 +567,149 @@ export const useAuthStore = create<AuthState>()(
       },
 
       hydrate: async () => {
-        try {
-          const { data } = await supabase.auth.getSession();
-          const authUser = data.session?.user;
+        if (inFlightHydratePromise) {
+          return inFlightHydratePromise;
+        }
 
-          if (authUser) {
-            // Verify session is still valid with Supabase Auth backend
-            const { error: userError } = await supabase.auth.getUser();
-            if (userError) {
-              console.warn("Session user no longer exists in Supabase Auth:", userError.message);
-              await get().logout();
-              set({ isHydrated: true });
-              return;
-            }
+        inFlightHydratePromise = (async () => {
+          logCrashlyticsBreadcrumb("auth_hydrate_started");
+          try {
+            const { data } = await withTimeout(
+              supabase.auth.getSession(),
+              6000,
+              "hydrate_get_session"
+            );
+            const authUser = data.session?.user;
 
-            // Verify device is still authorized (max 2 devices constraint)
-            const deviceActive = await isCurrentDeviceActive();
-            const deviceId = await getOrCreateDeviceId();
-            const wasRegistered = await AsyncStorage.getItem(`device_registered_${authUser.id}`);
-
-            if (!deviceActive) {
-              const { count } = await supabase
-                .from("user_devices")
-                .select("id", { count: "exact", head: true })
-                .eq("user_id", authUser.id);
-
-              const deviceCount = count || 0;
-
-              // A device is ONLY evicted if:
-              // 1. It was previously registered on this device (wasRegistered === deviceId)
-              // 2. AND it is no longer in user_devices (deviceActive is false)
-              // 3. AND there are already 2 other devices active (deviceCount >= 2)
-              if (wasRegistered === deviceId && deviceCount >= 2) {
-                console.warn("[Auth] Device has been evicted due to 2-device limit.");
-                await AsyncStorage.removeItem(`device_registered_${authUser.id}`);
-                await get().logout();
-                Alert.alert(
-                  "Logged Out on This Device",
-                  "Your account is active on 2 other devices. You have been signed out from this device."
+            if (authUser) {
+              // Verify session is still valid with Supabase Auth backend (only sign out on real auth rejection, not transient network timeout)
+              try {
+                const { error: userError } = await withTimeout(
+                  supabase.auth.getUser(),
+                  8000,
+                  "hydrate_get_user"
                 );
-                return;
+                if (userError && isInvalidSessionAuthError(userError)) {
+                  console.warn("Session user no longer valid in Supabase Auth:", userError.message);
+                  await get().logout();
+                  return;
+                }
+              } catch (netErr) {
+                console.warn("[Auth] hydrate getUser skipped due to transient network error:", netErr);
               }
 
-              // Otherwise, register this device cleanly (RPC handles auto-kick if >= 2)
-              await registerCurrentDevice();
-            } else {
-              // Refresh active timestamp on app start
-              await AsyncStorage.setItem(`device_registered_${authUser.id}`, deviceId);
-              registerCurrentDevice().catch(() => {});
-            }
+              // Verify device is still authorized (max 2 devices constraint) with bounded timeouts
+              try {
+                const deviceActive = await withTimeout(
+                  isCurrentDeviceActive(),
+                  6000,
+                  "hydrate_device_active"
+                );
+                const deviceId = await getOrCreateDeviceId();
+                const wasRegistered = await AsyncStorage.getItem(`device_registered_${authUser.id}`);
 
-            const { data: profile } = await supabase
-              .from("profiles")
-              .select("*")
-              .eq("id", authUser.id)
-              .maybeSingle();
+                if (!deviceActive) {
+                  const { count } = await withTimeout(
+                    Promise.resolve(
+                      supabase
+                        .from("user_devices")
+                        .select("id", { count: "exact", head: true })
+                        .eq("user_id", authUser.id)
+                    ),
+                    6000,
+                    "hydrate_device_count"
+                  );
 
-            const username =
-              profile?.username ||
-              authUser.user_metadata?.username ||
-              authUser.user_metadata?.full_name ||
-              authUser.email?.split("@")[0] ||
-              "Learner";
+                  const deviceCount = count || 0;
 
-            const userObj: User = {
-              id: authUser.id,
-              email: authUser.email || "",
-              username,
-              phone: profile?.phone || authUser.phone || "",
-              role: profile?.role || "student",
-              avatar_url: profile?.avatar_url || authUser.user_metadata?.avatar_url,
-              created_at: authUser.created_at,
-            };
+                  if (wasRegistered === deviceId && deviceCount >= 2) {
+                    console.warn("[Auth] Device has been evicted due to 2-device limit.");
+                    await AsyncStorage.removeItem(`device_registered_${authUser.id}`);
+                    await get().logout();
+                    Alert.alert(
+                      "Logged Out on This Device",
+                      "Your account is active on 2 other devices. You have been signed out from this device."
+                    );
+                    return;
+                  }
 
-            // Mirror into legacy users table for backwards-compatibility
-            try {
-              await supabase.from("users").upsert([
-                {
-                  id: authUser.id,
-                  email: userObj.email,
-                  username: userObj.username,
-                  phone: userObj.phone || "",
+                  await withTimeout(registerCurrentDevice(), 5000, "hydrate_register_device").catch(() => {});
+                } else {
+                  await AsyncStorage.setItem(`device_registered_${authUser.id}`, deviceId);
+                  registerCurrentDevice().catch(() => {});
                 }
-              ], { onConflict: "id" });
-            } catch {}
+              } catch (devErr) {
+                console.warn("[Auth] hydrate device check notice:", devErr);
+              }
 
-            set({ currentUser: userObj });
+              let profile: any = null;
+              try {
+                const profileRes = await withTimeout(
+                  Promise.resolve(
+                    supabase
+                      .from("profiles")
+                      .select("*")
+                      .eq("id", authUser.id)
+                      .maybeSingle()
+                  ),
+                  8000,
+                  "hydrate_profile_fetch"
+                );
+                profile = profileRes.data;
+              } catch {}
+
+              const existingUser = get().currentUser;
+              const username =
+                profile?.username ||
+                authUser.user_metadata?.username ||
+                authUser.user_metadata?.full_name ||
+                (existingUser?.id === authUser.id ? existingUser.username : undefined) ||
+                authUser.email?.split("@")[0] ||
+                "Learner";
+
+              const userObj: User = {
+                id: authUser.id,
+                email: authUser.email || "",
+                username,
+                phone: profile?.phone || authUser.phone || existingUser?.phone || "",
+                role: profile?.role || existingUser?.role || "student",
+                avatar_url: profile?.avatar_url || authUser.user_metadata?.avatar_url || existingUser?.avatar_url,
+                created_at: authUser.created_at,
+              };
+
+              // Mirror into legacy users table asynchronously in background
+              Promise.resolve(
+                supabase.from("users").upsert([
+                  {
+                    id: authUser.id,
+                    email: userObj.email,
+                    username: userObj.username,
+                    phone: userObj.phone || "",
+                  },
+                ], { onConflict: "id" })
+              ).catch(() => {});
+
+              setCrashlyticsUser(userObj.id);
+              set({ currentUser: userObj });
+              logCrashlyticsBreadcrumb("auth_hydrate_authenticated");
+            } else {
+              // No active Supabase session; ensure stale persisted currentUser is cleared cleanly
+              if (get().currentUser) {
+                set({ currentUser: null });
+              }
+              setCrashlyticsUser(null);
+              logCrashlyticsBreadcrumb("auth_hydrate_unauthenticated");
+            }
+          } catch (e) {
+            console.warn("Hydrate session error:", e);
+            recordCrashlyticsError(e, "auth_hydrate_error");
+          } finally {
+            set({ isHydrated: true });
+            inFlightHydratePromise = null;
           }
-        } catch (e) {
-          console.warn("Hydrate session error:", e);
-        } finally {
-          set({ isHydrated: true });
-        }
+        })();
+
+        return inFlightHydratePromise;
       },
 
       updateProfile: async (updates) => {

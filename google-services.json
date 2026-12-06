@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "396897916129",
+    "project_id": "relicus-application",
+    "storage_bucket": "relicus-application.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:396897916129:android:2d3ff7f3f8f3cacf04d3a0",
+        "android_client_info": {
+          "package_name": "com.relicus.com"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "396897916129-aie5h4ie4gve19rntd5albt6f31fr7f5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDlK6zIcileZc-2008RLUvIhpH8zQhbf1M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "396897916129-aie5h4ie4gve19rntd5albt6f31fr7f5.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "396897916129-c0ugphm8r3g94ploj6q8q4e2a65k70uo.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.relicus.app"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
