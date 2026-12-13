@@ -284,6 +284,11 @@ export default function CoachingDashboard() {
     };
   }, [examType, fetchExamDashboard, subscribeToCoachingDoubts]);
 
+  const [activeTab, setActiveTab] = useState<"overview" | "chapters" | "live" | "tests" | "mega" | "doubt" | "analytics">("overview");
+  const [doubtText, setDoubtText] = useState("");
+  const [coachingReplyInputs, setCoachingReplyInputs] = useState<Record<string, string>>({});
+  const [expandedChapterId, setExpandedChapterId] = useState<string | null>(null);
+
   useEffect(() => {
     if (activeTab !== "doubt") return;
     const interval = setInterval(() => {
@@ -333,11 +338,6 @@ export default function CoachingDashboard() {
   const currentNotes = useMemo(() => {
     return allExamNotes.filter((n: any) => n.chapter?.subject_id === selectedSubjectId || !selectedSubjectId);
   }, [allExamNotes, selectedSubjectId]);
-
-  const [activeTab, setActiveTab] = useState<"overview" | "chapters" | "live" | "tests" | "mega" | "doubt" | "analytics">("overview");
-  const [doubtText, setDoubtText] = useState("");
-  const [coachingReplyInputs, setCoachingReplyInputs] = useState<Record<string, string>>({});
-  const [expandedChapterId, setExpandedChapterId] = useState<string | null>(null);
 
   // In-App Secure Video & PDF Player States
   const [activeVideo, setActiveVideo] = useState<any>(null);
