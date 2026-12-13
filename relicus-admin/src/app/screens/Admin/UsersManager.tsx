@@ -184,13 +184,23 @@ export function UsersManager() {
         throw new Error("Supabase client is not initialized.");
       }
 
-      // 1. Fetch profiles table with explicit columns
-      const { data: profiles, error: pError } = await supabase
+      // 1. Fetch profiles table with explicit columns (with fallback if status column is not present in schema)
+      let profiles: any[] = [];
+      const resWithStatus = await supabase
         .from("profiles")
         .select("id, email, username, full_name, phone, avatar_url, role, status, created_at")
         .order("created_at", { ascending: false });
 
-      if (pError) throw pError;
+      if (resWithStatus.error) {
+        const resFallback = await supabase
+          .from("profiles")
+          .select("id, email, username, full_name, phone, avatar_url, role, created_at")
+          .order("created_at", { ascending: false });
+        if (resFallback.error) throw resFallback.error;
+        profiles = (resFallback.data || []).map((p: any) => ({ ...p, status: p.status || "active" }));
+      } else {
+        profiles = resWithStatus.data || [];
+      }
 
       // 2. Also check users table to merge any phone-registered app users
       let combined: ProfileUser[] = profiles || [];
@@ -438,7 +448,7 @@ export function UsersManager() {
     setSuccess(null);
 
     try {
-      const updates = {
+      const updates: any = {
         full_name: editForm.full_name.trim(),
         username: editForm.username.trim(),
         phone: editForm.phone.trim(),
@@ -446,7 +456,11 @@ export function UsersManager() {
         status: editForm.status,
       };
 
-      const { error: uErr } = await supabase.from("profiles").update(updates).eq("id", userToActOn.id);
+      let uErr = (await supabase.from("profiles").update(updates).eq("id", userToActOn.id)).error;
+      if (uErr && uErr.message?.includes("status")) {
+        delete updates.status;
+        uErr = (await supabase.from("profiles").update(updates).eq("id", userToActOn.id)).error;
+      }
       if (uErr) throw uErr;
 
       // Update local state immediately
@@ -490,7 +504,12 @@ export function UsersManager() {
 
     try {
       const { error: sErr } = await supabase.from("profiles").update({ status: nextStatus }).eq("id", user.id);
-      if (sErr) throw sErr;
+      if (sErr) {
+        if (sErr.message?.includes("status")) {
+          throw new Error("The 'status' column does not exist in your profiles database table yet. Run: ALTER TABLE profiles ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active';");
+        }
+        throw sErr;
+      }
 
       setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, status: nextStatus } : u)));
       if (selectedUser?.id === user.id) {
