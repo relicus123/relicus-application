@@ -15,7 +15,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import YoutubePlayer from "react-native-youtube-iframe";
 import { WebView } from "react-native-webview";
-import * as ScreenCapture from "expo-screen-capture";
+import {
+  preventScreenCaptureSafe,
+  allowScreenCaptureSafe,
+  addScreenshotListenerSafe,
+} from "../../lib/screenCapture";
 import {
   ArrowLeft,
   ShieldCheck,
@@ -104,33 +108,31 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
-  // 1. Strictly Disable Screenshots and Screen Recording
+  // 1. Strictly Disable Screenshots and Screen Recording (native only)
   useEffect(() => {
     if (!visible) return;
 
     let isSubscribed = true;
 
     const enableProtection = async () => {
-      try {
-        await ScreenCapture.preventScreenCaptureAsync("coaching_video_player");
-      } catch (e) {
-        console.warn("Screen capture prevention not supported on this platform:", e);
+      await preventScreenCaptureSafe("coaching_video_player");
+      if (!isSubscribed) {
+        await allowScreenCaptureSafe("coaching_video_player");
+        return;
       }
 
-      try {
-        screenshotSubRef.current = ScreenCapture.addScreenshotListener(() => {
-          if (isSubscribed) {
-            Alert.alert(
-              "Security Policy Notice 🔒",
-              "Screenshots and screen recordings are strictly disabled to protect course content and student security.",
-              [{ text: "I Understand" }]
-            );
-          }
-        });
-      } catch (e) {}
+      screenshotSubRef.current = addScreenshotListenerSafe(() => {
+        if (isSubscribed) {
+          Alert.alert(
+            "Security Policy Notice 🔒",
+            "Screenshots and screen recordings are strictly disabled to protect course content and student security.",
+            [{ text: "I Understand" }]
+          );
+        }
+      });
     };
 
-    enableProtection();
+    void enableProtection();
 
     return () => {
       isSubscribed = false;
@@ -138,9 +140,7 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
         screenshotSubRef.current.remove();
         screenshotSubRef.current = null;
       }
-      try {
-        ScreenCapture.allowScreenCaptureAsync("coaching_video_player");
-      } catch (e) {}
+      void allowScreenCaptureSafe("coaching_video_player");
     };
   }, [visible]);
 
@@ -220,7 +220,7 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
   );
 
   useEffect(() => {
-    if (!visible || videoType !== "youtube" || !playing) return;
+    if (!visible || Platform.OS === "web" || videoType !== "youtube" || !playing) return;
 
     const interval = setInterval(async () => {
       if (youtubePlayerRef.current) {
@@ -379,7 +379,39 @@ export const CoachingVideoPlayerModal: React.FC<CoachingVideoPlayerModalProps> =
           {/* Refined Video Frame with Smooth Rounded Corners and Elevation */}
           <View className="mx-4 mt-4 mb-3 rounded-2xl overflow-hidden shadow-sm border border-border-strong bg-black relative">
             <View style={{ height: PLAYER_HEIGHT, width: PLAYER_WIDTH }}>
-              {videoType === "youtube" && youtubeVideoId ? (
+              {Platform.OS === "web" ? (
+                videoType === "youtube" && youtubeVideoId ? (
+                  <iframe
+                    src={`https://www.youtube.com/embed/${youtubeVideoId}?rel=0&modestbranding=1&playsinline=1&autoplay=1`}
+                    title={video.title}
+                    style={{ width: "100%", height: "100%", border: "none", backgroundColor: "#000" }}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                  />
+                ) : (
+                  <video
+                    src={video.url}
+                    controls
+                    autoPlay
+                    playsInline
+                    style={{ width: "100%", height: "100%", backgroundColor: "#000", objectFit: "contain" }}
+                    onTimeUpdate={(e) => {
+                      const el = e.currentTarget;
+                      setCurrentTime(el.currentTime || 0);
+                      if (el.duration && el.duration > 0) {
+                        setDuration(el.duration);
+                        if (!isWatched && el.currentTime / el.duration >= 0.8) {
+                          handleMarkAsWatched(false);
+                        }
+                      }
+                    }}
+                    onEnded={() => {
+                      setPlaying(false);
+                      handleMarkAsWatched(false);
+                    }}
+                  />
+                )
+              ) : videoType === "youtube" && youtubeVideoId ? (
                 <YoutubePlayer
                   ref={youtubePlayerRef}
                   height={PLAYER_HEIGHT}

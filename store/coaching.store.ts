@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { useAuthStore } from './auth.store';
+import { useNotificationsStore } from './notifications.store';
 import { getRedisCache, setRedisCache } from '../lib/redis';
 import { recordCrashlyticsError } from '../lib/crashlytics';
 
@@ -53,6 +54,7 @@ interface CoachingStore {
   liveClassesByExam: Record<string, any[]>;
   mockTestsByExam: Record<string, any[]>;
   notesByExam: Record<string, any[]>;
+  announcementsByExam: Record<string, any[]>;
 
   // Course Access & Enrollments
   userEnrollments: Record<string, { status: 'none' | 'pending' | 'active' | 'rejected'; id?: string }>;
@@ -68,6 +70,8 @@ interface CoachingStore {
   setSelectedExam: (exam: string | null) => Promise<void>;
   recordDailyActivity: () => Promise<number>;
   addDoubt: (doubt: Doubt) => Promise<void>;
+  addCoachingDoubtResponse: (doubtId: string, message: string) => Promise<void>;
+  subscribeToCoachingDoubts: () => () => void;
   addTestAttempt: (attempt: TestAttempt) => Promise<TestAttempt | void>;
   clearTestAttempts: () => Promise<void>;
   hasAttemptedTest: (testId: string) => boolean;
@@ -90,6 +94,9 @@ interface CoachingStore {
 // Monotonic request tracking to prevent stale background responses from overwriting newer state
 const latestDashboardRequestByExam: Record<string, number> = {};
 const latestChapterRequestBySubject: Record<string, number> = {};
+let latestCategoriesRequestTime = 0;
+let latestCategoryAccessRequestTime = 0;
+let latestExceptionsRequestTime = 0;
 
 export const useCoachingStore = create<CoachingStore>()(
   persist(
@@ -171,8 +178,12 @@ export const useCoachingStore = create<CoachingStore>()(
       liveClassesByExam: {},
       mockTestsByExam: {},
       notesByExam: {},
+      announcementsByExam: {},
 
       fetchCategoriesAndExams: async (forceRefresh = false) => {
+        const reqTime = Date.now();
+        latestCategoriesRequestTime = reqTime;
+
         const { categories, exams } = get();
         const hasCache = categories.length > 0 && exams.length > 0;
 
@@ -183,6 +194,7 @@ export const useCoachingStore = create<CoachingStore>()(
         // 1. Try Upstash Redis cache first if not forceRefresh
         if (!forceRefresh) {
           const cached = await getRedisCache<{ categories: any[]; exams: any[] }>("coaching:categories_and_exams");
+          if (latestCategoriesRequestTime !== reqTime) return;
           if (cached?.categories?.length && cached?.exams?.length) {
             set({
               categories: cached.categories,
@@ -200,6 +212,9 @@ export const useCoachingStore = create<CoachingStore>()(
             supabase.from('coaching_exams').select('*'),
           ]);
 
+          // Monotonic Request Guard: Discard if newer category request was initiated
+          if (latestCategoriesRequestTime !== reqTime) return;
+
           if (!catsRes.error && catsRes.data) {
             // Filter out any corrupted test categories client-side as safety guard
             const validCats = catsRes.data.filter((c: any) => c.id !== 'dfssdf' && c.id !== 'sdfa');
@@ -213,7 +228,9 @@ export const useCoachingStore = create<CoachingStore>()(
         } catch (err) {
           console.error('Error fetching categories & exams:', err);
         } finally {
-          set({ isLoading: false, isSyncing: false });
+          if (latestCategoriesRequestTime === reqTime) {
+            set({ isLoading: false, isSyncing: false });
+          }
         }
       },
 
@@ -229,11 +246,12 @@ export const useCoachingStore = create<CoachingStore>()(
         set({ isSyncing: true });
 
         try {
-          const [examRes, subjectsRes, liveRes, testsRes] = await Promise.all([
+          const [examRes, subjectsRes, liveRes, testsRes, announcementsRes] = await Promise.all([
             supabase.from('coaching_exams').select('*').eq('id', examId).maybeSingle(),
             supabase.from('coaching_subjects').select('*').eq('exam_id', examId),
             supabase.from('coaching_live_classes').select('*').eq('exam_id', examId),
             supabase.from('coaching_mock_tests').select('*, questions:coaching_mock_questions(id)').eq('exam_id', examId),
+            supabase.from('coaching_announcements').select('*').eq('exam_id', examId).order('created_at', { ascending: false }),
           ]);
 
           // Race condition guard: discard if a newer request for this exam was initiated
@@ -264,6 +282,15 @@ export const useCoachingStore = create<CoachingStore>()(
               liveClassesByExam: {
                 ...state.liveClassesByExam,
                 [examId]: liveRes.data || [],
+              },
+            }));
+          }
+
+          if (announcementsRes.data) {
+            set((state) => ({
+              announcementsByExam: {
+                ...state.announcementsByExam,
+                [examId]: announcementsRes.data || [],
               },
             }));
           }
@@ -688,6 +715,85 @@ export const useCoachingStore = create<CoachingStore>()(
           };
           set((state) => ({ doubts: [localDoubt, ...state.doubts] }));
         }
+      },
+
+      addCoachingDoubtResponse: async (doubtId, message) => {
+        const currentUser = useAuthStore.getState().currentUser;
+        if (!currentUser?.id || !message.trim()) return;
+
+        try {
+          const { data: doubtData } = await supabase
+            .from("coaching_doubts")
+            .select("responses")
+            .eq("id", doubtId)
+            .single();
+
+          const existingResponses = Array.isArray(doubtData?.responses) ? doubtData.responses : [];
+          const updatedResponses = [
+            ...existingResponses,
+            {
+              author: currentUser.username || currentUser.email?.split("@")[0] || "Student",
+              message: message.trim(),
+              createdAt: new Date().toISOString(),
+            },
+          ];
+
+          const { error } = await supabase
+            .from("coaching_doubts")
+            .update({
+              responses: updatedResponses,
+              status: "open",
+            })
+            .eq("id", doubtId);
+
+          if (error) throw error;
+
+          set((state) => ({
+            doubts: state.doubts.map((d) =>
+              d.id === doubtId
+                ? { ...d, status: "open", responses: updatedResponses }
+                : d
+            ),
+          }));
+        } catch (err) {
+          console.error("Failed to post coaching doubt response:", err);
+          throw err;
+        }
+      },
+
+      subscribeToCoachingDoubts: () => {
+        const currentUser = useAuthStore.getState().currentUser;
+        if (!currentUser?.id) return () => {};
+
+        const channel = supabase
+          .channel(`student_coaching_doubts_${currentUser.id}`)
+          .on(
+            "postgres_changes",
+            { event: "UPDATE", schema: "public", table: "coaching_doubts" },
+            (payload: any) => {
+              const updatedDoubt = payload.new;
+              if (updatedDoubt && updatedDoubt.user_id === currentUser.id) {
+                const responses = Array.isArray(updatedDoubt.responses) ? updatedDoubt.responses : [];
+                const lastResp = responses[responses.length - 1];
+                if (lastResp) {
+                  const author = lastResp.author || "";
+                  if (author.includes("Mentor") || author.includes("Admin") || author.includes("Faculty") || author.includes("Relicus")) {
+                    useNotificationsStore.getState().addNotification({
+                      type: "message",
+                      title: "🎓 Faculty Mentor Replied to Your Doubt",
+                      message: `Mentor ${author}: "${(lastResp.message || "").substring(0, 60)}..."`,
+                    });
+                  }
+                }
+                get().fetchCoachingData();
+              }
+            }
+          )
+          .subscribe();
+
+        return () => {
+          supabase.removeChannel(channel);
+        };
       },
 
       flushOfflineQueue: async () => {
@@ -1142,6 +1248,14 @@ export const useCoachingStore = create<CoachingStore>()(
         userAllowedCategoryIds: state.userAllowedCategoryIds,
         userEnrollments: state.userEnrollments,
         userWatchedVideoIds: state.userWatchedVideoIds,
+        categories: state.categories,
+        exams: state.exams,
+        subjectsByExam: state.subjectsByExam,
+        chaptersBySubject: state.chaptersBySubject,
+        liveClassesByExam: state.liveClassesByExam,
+        mockTestsByExam: state.mockTestsByExam,
+        notesByExam: state.notesByExam,
+        announcementsByExam: state.announcementsByExam,
       }),
     }
   )

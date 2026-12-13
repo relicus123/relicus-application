@@ -40,6 +40,7 @@ import { supabase } from "../../lib/supabase";
 import { Typography } from "../../components/Typography";
 import { BentoCard } from "../../components/BentoCard";
 import { Button } from "../../components/Button";
+import { GlossyMeshBackdrop } from "../../components/GlossyMeshBackdrop";
 import { useAuthStore } from "../../store/auth.store";
 import { useCoachingStore } from "../../store/coaching.store";
 import { toTitleCase } from "../../constants/coaching/examFormatter";
@@ -237,25 +238,21 @@ export default function ExamInfoScreen() {
   const examPattern = Array.isArray(exam.pattern) ? exam.pattern : [];
 
   return (
-    <View className="flex-1 bg-surface-primary">
+    <View className="flex-1">
+      <GlossyMeshBackdrop tone="cobalt" />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 140 }}
+        contentContainerStyle={{ paddingBottom: 150 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#1C4966" />}
       >
-        {/* Hero Header */}
-        <LinearGradient
-          colors={["#FFFFFF", "#EDF5F8", "#E1EFF5"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          className="px-6 pb-6 pt-3 rounded-b-[32px] shadow-xs"
-        >
+        {/* Frosted Hero Header */}
+        <View className="px-6 pb-5 pt-3 bg-white/60 border-b border-white shadow-xs">
           <SafeAreaView edges={["top"]}>
             {/* Top Navigation Bar */}
             <View className="flex-row items-center justify-between mb-3.5">
               <TouchableOpacity
                 onPress={handleBack}
-                className="w-10 h-10 rounded-full bg-white/90 items-center justify-center border border-border-subtle shadow-xs"
+                className="w-10 h-10 rounded-full bg-white/95 items-center justify-center border border-white shadow-sm"
                 activeOpacity={0.8}
               >
                 <ArrowLeft color="#1C4966" size={20} />
@@ -263,7 +260,7 @@ export default function ExamInfoScreen() {
 
               <TouchableOpacity
                 onPress={() => setShowReviewModal(true)}
-                className="flex-row items-center gap-1.5 bg-white/90 px-3 py-1.5 rounded-full border border-border-subtle shadow-xs"
+                className="flex-row items-center gap-1.5 bg-white/95 px-3.5 py-2 rounded-full border border-white shadow-xs"
                 activeOpacity={0.8}
               >
                 <Star size={13} color="#F59E0B" fill="#F59E0B" />
@@ -273,14 +270,14 @@ export default function ExamInfoScreen() {
 
             {/* Badges Row */}
             <View className="flex-row items-center gap-2 mb-2.5 flex-wrap">
-              <View className="bg-primary/10 px-3 py-1 rounded-lg border border-primary/15">
+              <View className="bg-blue-50 px-3 py-1 rounded-full border border-blue-200/70">
                 <Typography variant="caption" weight="bold" color="primary" className="text-xs">
                   {exam.id}
                 </Typography>
               </View>
               {exam.next_exam_date && (
-                <View className="flex-row items-center gap-1.5 bg-white/90 px-3 py-1 rounded-lg border border-border-subtle shadow-2xs">
-                  <Calendar size={12} color="#71818B" />
+                <View className="flex-row items-center gap-1.5 bg-white/95 px-3 py-1 rounded-full border border-white shadow-2xs">
+                  <Calendar size={12} color="#2563EB" />
                   <Typography variant="caption" weight="medium" color="secondary" className="text-[11px]">
                     Target: {exam.next_exam_date}
                   </Typography>
@@ -301,7 +298,7 @@ export default function ExamInfoScreen() {
             ) : null}
 
             {/* Difficulty Rating Bar */}
-            <View className="flex-row items-center justify-between pt-2.5 border-t border-border-subtle/70">
+            <View className="flex-row items-center justify-between pt-2.5 border-t border-white/80">
               <Typography variant="caption" weight="medium" color="secondary">
                 Difficulty Index: <Typography variant="caption" weight="bold" color="primary">{examDifficulty}/5 (Moderate)</Typography>
               </Typography>
@@ -317,7 +314,7 @@ export default function ExamInfoScreen() {
               </View>
             </View>
           </SafeAreaView>
-        </LinearGradient>
+        </View>
 
         {/* Content Body */}
         <View className="px-5 pt-4 gap-3.5">
@@ -573,55 +570,52 @@ export default function ExamInfoScreen() {
         </View>
       </ScrollView>
 
-      {/* Docked Bottom CTA Bar */}
-      <View className="absolute bottom-0 left-0 right-0 bg-white/95 border-t border-border-subtle px-6 py-3 pb-7 shadow-lg">
+      {/* Docked Frosted Bottom CTA Bar */}
+      <View className="absolute bottom-0 left-0 right-0 bg-white/95 border-t border-white px-6 py-3.5 pb-7 shadow-xl">
         {hasAccess ? (
           <Button
             onPress={handleStart}
             variant="primary"
-            className="w-full py-3.5 rounded-2xl shadow-sm"
+            tone="cobalt"
+            size="lg"
+            className="w-full"
           >
-            <View className="flex-row items-center justify-center gap-2">
-              <Typography weight="bold" color="inverse" className="text-sm">Start Preparation</Typography>
-              <ArrowRight size={16} color="white" />
-            </View>
+            <Typography weight="bold" color="inverse" className="text-sm">Start Preparation</Typography>
+            <ArrowRight size={16} color="white" />
           </Button>
         ) : (
-          <View className="gap-2">
+          <View className="gap-2.5">
             <Button
               onPress={handleStart}
               variant="primary"
-              className="w-full py-3.5 rounded-2xl shadow-sm bg-primary"
+              tone="cobalt"
+              size="lg"
+              className="w-full"
             >
-              <View className="flex-row items-center justify-center gap-2">
-                <Video size={16} color="white" />
-                <Typography weight="bold" color="inverse" className="text-sm">Explore & Watch Free Demo 🎬</Typography>
-              </View>
+              <Video size={16} color="white" />
+              <Typography weight="bold" color="inverse" className="text-sm">Explore & Watch Free Demo 🎬</Typography>
             </Button>
 
             {enrollmentStatus === "pending" ? (
-              <View className="py-2 px-3 rounded-xl bg-amber-50 border border-amber-200 flex-row items-center justify-center gap-1.5">
+              <View className="py-2 px-3 rounded-full bg-amber-50 border border-amber-200 flex-row items-center justify-center gap-1.5">
                 <Clock size={14} color="#D97706" />
                 <Typography weight="bold" className="text-amber-900 text-xs">Full Course Access: Pending Approval</Typography>
               </View>
             ) : (
-              <TouchableOpacity
+              <Button
+                variant="glass"
+                tone="cobalt"
+                size="sm"
+                loading={isRequestingAccess}
                 onPress={handleRequestAccess}
                 disabled={isRequestingAccess}
-                className="py-1.5 items-center justify-center flex-row gap-1.5"
-                activeOpacity={0.7}
+                className="w-full"
               >
-                {isRequestingAccess ? (
-                  <ActivityIndicator size="small" color="#1C4966" />
-                ) : (
-                  <>
-                    <Lock size={13} color="#1C4966" />
-                    <Typography weight="bold" color="primary" className="text-xs underline">
-                      {enrollmentStatus === "rejected" ? "Re-request Full Course Access 🔄" : "Request Full Course Access 🚀"}
-                    </Typography>
-                  </>
-                )}
-              </TouchableOpacity>
+                <Lock size={13} color="#1C4966" />
+                <Typography weight="bold" color="primary" className="text-xs">
+                  {enrollmentStatus === "rejected" ? "Re-request Full Course Access 🔄" : "Request Full Course Access 🚀"}
+                </Typography>
+              </Button>
             )}
           </View>
         )}
@@ -635,11 +629,11 @@ export default function ExamInfoScreen() {
         onRequestClose={() => setShowReviewModal(false)}
       >
         <View className="flex-1 bg-black/60 justify-end">
-          <View className="bg-white rounded-t-[32px] p-6 gap-4">
-            <View className="flex-row justify-between items-center border-b border-border-subtle pb-3">
+          <View className="bg-white rounded-t-[32px] p-6 gap-4 border-t border-white overflow-hidden">
+            <View className="flex-row justify-between items-center border-b border-slate-200 pb-3">
               <Typography variant="heading" weight="bold" color="primary">Rate & Review Exam</Typography>
-              <TouchableOpacity onPress={() => setShowReviewModal(false)}>
-                <X size={22} color="#64748b" />
+              <TouchableOpacity onPress={() => setShowReviewModal(false)} className="w-8 h-8 rounded-full bg-slate-100 items-center justify-center">
+                <X size={18} color="#64748b" />
               </TouchableOpacity>
             </View>
 
@@ -647,7 +641,6 @@ export default function ExamInfoScreen() {
               Share your feedback for {cleanTitle}.
             </Typography>
 
-            {/* Stars selector */}
             <View className="flex-row justify-center gap-3 py-2">
               {[1, 2, 3, 4, 5].map((star) => (
                 <TouchableOpacity
@@ -672,7 +665,7 @@ export default function ExamInfoScreen() {
                 placeholder="Share your thoughts about this exam course..."
                 multiline
                 numberOfLines={4}
-                className="w-full border border-border-subtle rounded-2xl p-3 text-sm bg-slate-50"
+                className="w-full border border-slate-200 rounded-2xl p-3.5 text-sm bg-slate-50"
                 textAlignVertical="top"
               />
             </View>
@@ -680,17 +673,14 @@ export default function ExamInfoScreen() {
             <Button
               onPress={handleSubmitReview}
               variant="primary"
-              className="w-full py-3.5"
+              tone="cobalt"
+              size="lg"
+              loading={isSubmittingReview}
+              className="w-full"
               disabled={isSubmittingReview}
             >
-              {isSubmittingReview ? (
-                <ActivityIndicator color="white" />
-              ) : (
-                <View className="flex-row items-center justify-center gap-2">
-                  <Send size={16} color="white" />
-                  <Typography weight="bold" color="inverse">Submit Review</Typography>
-                </View>
-              )}
+              <Send size={16} color="white" />
+              <Typography weight="bold" color="inverse">Submit Review</Typography>
             </Button>
           </View>
         </View>

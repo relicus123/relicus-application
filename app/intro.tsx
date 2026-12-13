@@ -15,7 +15,9 @@ import { ArrowRight, Sparkles, ShieldCheck } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Typography } from "../components/Typography";
-import { Button } from "../components/Button";
+import { Button, ButtonTone } from "../components/Button";
+import { GlossyMeshBackdrop, GlossyTone } from "../components/GlossyMeshBackdrop";
+import { Illustration3D } from "../components/Illustration3D";
 
 const { width, height } = Dimensions.get("window");
 
@@ -25,6 +27,7 @@ interface SlideItem {
   headline: string;
   subheadline: string;
   image: any;
+  illustration3dName: string;
   accent: string;
   tagBg: string;
   artGlow: string;
@@ -36,7 +39,7 @@ export default function AppIntro() {
   const [activeIndex, setActiveIndex] = useState(0);
   const flatListRef = useRef<FlatList<SlideItem>>(null);
 
-  // 1st: Coaching, 2nd: Skills Academy, 3rd: KnowNext, 4th: Counselling
+  // 1st: Coaching, 2nd: Skills Academy, 3rd: KnowNext
   const slides: SlideItem[] = [
     {
       id: "coaching",
@@ -45,6 +48,7 @@ export default function AppIntro() {
       subheadline:
         "Structured coaching, interactive live classes, chapter-wise test series, and real-time performance analytics.",
       image: require("../assets/coaching.png"),
+      illustration3dName: "graduation-cap",
       accent: "#1C4966",
       tagBg: "#D8ECF6",
       artGlow: "#EBF5FA",
@@ -57,10 +61,10 @@ export default function AppIntro() {
       subheadline:
         "Industry-led masterclasses, practical tech & creative bootcamps, and verified career-ready certifications.",
       image: require("../assets/skill acadamy.png"),
+      illustration3dName: "rocket",
       accent: "#287A5A",
       tagBg: "#D4EFE3",
       artGlow: "#EAF6F0",
-      highlight: "Upcoming",
     },
     {
       id: "knownext",
@@ -69,22 +73,11 @@ export default function AppIntro() {
       subheadline:
         "Personalized college admissions roadmaps, tailored tuition plans, and step-by-step career path mentorship.",
       image: require("../assets/knownext.png"),
+      illustration3dName: "compass",
       accent: "#C99545",
       tagBg: "#F9E8D1",
       artGlow: "#FDF5EA",
       highlight: "Upcoming",
-    },
-    {
-      id: "counselling",
-      tag: "MENTAL WELLNESS",
-      headline: "Holistic Mind & Wellness",
-      subheadline:
-        "Confidential 1-on-1 therapy, emotional wellness check-ins, and compassionate psychological guidance.",
-      image: require("../assets/councling.png"),
-      accent: "#1C4966",
-      tagBg: "#DFEAF0",
-      artGlow: "#F0F5F8",
-      highlight: "Web Portal",
     },
   ];
 
@@ -111,6 +104,21 @@ export default function AppIntro() {
   };
 
   const isLastSlide = activeIndex === slides.length - 1;
+  const activeSlide = slides[activeIndex] || slides[0];
+  const slideTone: GlossyTone =
+    activeSlide.id === "skills-academy"
+      ? "emerald"
+      : activeSlide.id === "knownext"
+      ? "amber"
+      : "cobalt";
+  const buttonTone: ButtonTone =
+    activeSlide.id === "skills-academy"
+      ? "emerald"
+      : activeSlide.id === "knownext"
+      ? "amber"
+      : isLastSlide
+      ? "obsidian"
+      : "cobalt";
 
   const renderSlide = ({ item }: { item: SlideItem }) => (
     <View style={[styles.slideContainer, { width }]}>
@@ -119,11 +127,7 @@ export default function AppIntro() {
         <View
           style={[styles.artBackdrop, { backgroundColor: item.artGlow }]}
         >
-          <Image
-            source={item.image}
-            style={styles.heroImage}
-            resizeMode="contain"
-          />
+          <Illustration3D name={item.illustration3dName} size={180} />
         </View>
       </View>
 
@@ -148,7 +152,7 @@ export default function AppIntro() {
           </View>
 
           {item.highlight && (
-            <View className="bg-white px-2.5 py-1 rounded-full border border-black/5">
+            <View className="bg-white/90 px-2.5 py-1 rounded-full border border-white shadow-xs">
               <Typography
                 variant="caption"
                 weight="bold"
@@ -181,13 +185,8 @@ export default function AppIntro() {
   );
 
   return (
-    <View className="flex-1 bg-[#F7F9FB]">
-      <LinearGradient
-        colors={["#FFFFFF", "#F7F9FB", "#EDF5F8"]}
-        className="absolute inset-0"
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      />
+    <View className="flex-1">
+      <GlossyMeshBackdrop tone={slideTone} />
 
       <SafeAreaView className="flex-1 justify-between">
         {/* Top Header Bar */}
@@ -223,7 +222,7 @@ export default function AppIntro() {
             <TouchableOpacity
               onPress={handleSkip}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              className="py-1 px-2.5 rounded-full bg-black/5"
+              className="py-1.5 px-3.5 rounded-full bg-white/90 border border-white shadow-xs"
             >
               <Typography
                 variant="caption"
@@ -295,16 +294,15 @@ export default function AppIntro() {
           <View style={styles.ctaButtonWrapper}>
             <Button
               variant="primary"
+              tone={buttonTone}
               size="lg"
               onPress={handleNext}
-              className="w-full py-4 rounded-2xl"
+              className="w-full"
             >
-              <View className="flex-row items-center justify-center gap-2">
-                <Typography weight="bold" color="white" className="text-base">
-                  {isLastSlide ? "Get Started" : "Continue"}
-                </Typography>
-                <ArrowRight color="#ffffff" size={18} strokeWidth={2.5} />
-              </View>
+              <Typography weight="bold" color="white" className="text-base">
+                {isLastSlide ? "Get Started" : "Continue"}
+              </Typography>
+              <ArrowRight color="#ffffff" size={18} strokeWidth={2.5} />
             </Button>
           </View>
 

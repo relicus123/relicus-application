@@ -19,7 +19,9 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { Typography } from "./Typography";
+import { Button } from "./Button";
 
 export type DialogType = "info" | "success" | "warning" | "error";
 
@@ -168,8 +170,15 @@ export function CustomDialogCard({
   return (
     <View
       style={styles.card}
-      className="w-full max-w-[380px] bg-white rounded-3xl p-6 border border-[#E5EDF2] shadow-2xl"
+      className="w-full max-w-[380px] rounded-[30px] p-6 border border-white overflow-hidden"
     >
+      <LinearGradient
+        colors={["#FFFFFF", "#F6F9FF", "#ECF3FF"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
+      />
       {/* Icon Badge */}
       <View
         style={[styles.badge, badgeStyle]}
@@ -200,68 +209,67 @@ export function CustomDialogCard({
       {/* Actions */}
       <View className="gap-2.5 mt-1">
         {actionButtons.map((btn, index) => {
-          const isPrimary = btn.style === "primary" || (!btn.style && index === 0);
           const isDanger = btn.style === "danger";
           const isCancel = btn.style === "cancel";
           const isSecondary = btn.style === "secondary";
 
           if (isCancel) {
             return (
-              <TouchableOpacity
+              <Button
                 key={index}
+                variant="glass"
+                tone="cobalt"
+                size="md"
                 onPress={() => handlePress(btn)}
-                activeOpacity={0.7}
-                className="py-2.5 items-center justify-center rounded-xl"
+                className="w-full"
               >
-                <Typography weight="medium" className="text-sm text-[#71818B]">
-                  {btn.text}
-                </Typography>
-              </TouchableOpacity>
+                {btn.text}
+              </Button>
             );
           }
 
           if (isSecondary) {
             return (
-              <TouchableOpacity
+              <Button
                 key={index}
+                variant="secondary"
+                tone="cobalt"
+                size="md"
                 onPress={() => handlePress(btn)}
-                activeOpacity={0.8}
-                className="w-full bg-[#EDF5F8] border border-[#DCE5EA] py-3.5 rounded-2xl items-center justify-center"
+                className="w-full"
               >
-                <Typography weight="bold" className="text-sm text-[#1C4966]">
-                  {btn.text}
-                </Typography>
-              </TouchableOpacity>
+                {btn.text}
+              </Button>
             );
           }
 
           if (isDanger) {
             return (
-              <TouchableOpacity
+              <Button
                 key={index}
+                variant="primary"
+                tone="danger"
+                size="md"
                 onPress={() => handlePress(btn)}
-                activeOpacity={0.8}
-                className="w-full bg-[#FBEAEA] border border-[#F5C7C7] py-3.5 rounded-2xl items-center justify-center"
+                className="w-full"
               >
-                <Typography weight="bold" className="text-sm text-[#C45151]">
-                  {btn.text}
-                </Typography>
-              </TouchableOpacity>
+                {btn.text}
+              </Button>
             );
           }
 
           // Primary
           return (
-            <TouchableOpacity
+            <Button
               key={index}
+              variant="primary"
+              tone="cobalt"
+              size="md"
               onPress={() => handlePress(btn)}
-              activeOpacity={0.85}
-              className="w-full bg-[#1C4966] py-3.5 rounded-2xl items-center justify-center shadow-sm active:opacity-90"
+              className="w-full"
             >
-              <Typography weight="bold" color="white" className="text-sm tracking-wide">
-                {btn.text}
-              </Typography>
-            </TouchableOpacity>
+              {btn.text}
+            </Button>
           );
         })}
       </View>

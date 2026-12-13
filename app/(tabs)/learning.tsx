@@ -4,8 +4,8 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
   TextInput,
+  StyleSheet,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -25,6 +25,7 @@ import { useCoachingStore } from "../../store/coaching.store";
 import { useAuthStore } from "../../store/auth.store";
 import { Typography } from "../../components/Typography";
 import { BentoCard } from "../../components/BentoCard";
+import { GlossyMeshBackdrop } from "../../components/GlossyMeshBackdrop";
 import { CategoryCardSkeleton } from "../../components/Skeleton";
 import { toTitleCase } from "../../constants/coaching/examFormatter";
 
@@ -43,7 +44,9 @@ export default function LearningScreen() {
   const isAdmin = currentUser?.role === "admin";
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
+  const [collapsedCategories, setCollapsedCategories] = useState<
+    Record<string, boolean>
+  >({});
   const [refreshing, setRefreshing] = useState(false);
 
   useFocusEffect(
@@ -55,7 +58,10 @@ export default function LearningScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([fetchCategoriesAndExams(true), fetchUserCategoryAccess(true)]);
+    await Promise.all([
+      fetchCategoriesAndExams(true),
+      fetchUserCategoryAccess(true),
+    ]);
     setRefreshing(false);
   };
 
@@ -74,7 +80,6 @@ export default function LearningScreen() {
     });
   };
 
-  // Filter real exams by search query if typed
   const filteredExams = useMemo(() => {
     if (!searchQuery.trim()) return exams;
     const q = searchQuery.toLowerCase().trim();
@@ -85,44 +90,54 @@ export default function LearningScreen() {
     });
   }, [exams, searchQuery]);
 
-  // Only show categories that have active exams
   const visibleCategories = useMemo(() => {
     return categories.filter((category) => {
       if (category.id === "dfssdf" || category.id === "sdfa") return false;
-      const categoryExams = filteredExams.filter((e) => e.category_id === category.id);
+      const categoryExams = filteredExams.filter(
+        (e) => e.category_id === category.id
+      );
       return categoryExams.length > 0;
     });
   }, [categories, filteredExams]);
 
   return (
-    <View className="flex-1 bg-surface-primary">
-      {/* Header Banner */}
-      <LinearGradient
-        colors={["#FFFFFF", "#EDF5F8", "#E1EFF5"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        className="px-6 pb-6 pt-3 rounded-b-[36px] shadow-sm"
-      >
-        <SafeAreaView edges={["top"]}>
-          {/* Header Title */}
+    <View className="flex-1">
+      <GlossyMeshBackdrop tone="cobalt" />
+
+      {/* Glossy Frosted Header */}
+      <SafeAreaView edges={["top"]}>
+        <View className="px-5 pt-3 pb-3">
           <View className="flex-row items-center gap-3.5 mb-4">
-            <View className="w-11 h-11 rounded-2xl bg-primary/10 items-center justify-center border border-primary/20 shadow-xs">
-              <GraduationCap color="#1C4966" size={24} strokeWidth={2.2} />
-            </View>
+            <LinearGradient
+              colors={["#2B6A94", "#1C4966", "#102E42"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.headerIconPill}
+            >
+              <GraduationCap color="#FFFFFF" size={23} strokeWidth={2.2} />
+            </LinearGradient>
             <View className="flex-1">
-              <Typography variant="title" weight="bold" color="primary" className="text-xl">
+              <Typography
+                variant="title"
+                weight="bold"
+                color="primary"
+                className="text-xl"
+              >
                 Entrance Coaching
               </Typography>
-              <Typography variant="caption" color="secondary" className="text-xs">
+              <Typography
+                variant="caption"
+                color="secondary"
+                className="text-xs"
+              >
                 Select an exam category to start preparation
               </Typography>
             </View>
           </View>
 
-          {/* Search bar if there are exams */}
           {exams.length > 1 && (
-            <View className="flex-row items-center bg-white rounded-2xl px-3.5 py-2.5 border border-border-subtle shadow-xs">
-              <Search size={18} color="#71818B" className="mr-2.5" />
+            <View style={styles.searchPill}>
+              <Search size={18} color="#2563EB" className="mr-2.5" />
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -131,20 +146,29 @@ export default function LearningScreen() {
                 className="flex-1 text-sm text-text-primary py-0"
               />
               {searchQuery.length > 0 && (
-                <TouchableOpacity onPress={() => setSearchQuery("")} className="p-1">
+                <TouchableOpacity
+                  onPress={() => setSearchQuery("")}
+                  className="p-1"
+                >
                   <X size={16} color="#71818B" />
                 </TouchableOpacity>
               )}
             </View>
           )}
-        </SafeAreaView>
-      </LinearGradient>
+        </View>
+      </SafeAreaView>
 
       {/* Main Categories & Exams List */}
       <ScrollView
-        contentContainerStyle={{ padding: 20, paddingBottom: 130 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 130 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#1C4966" />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#1C4966"
+          />
+        }
       >
         {isLoading && categories.length === 0 ? (
           <View className="gap-3.5">
@@ -155,15 +179,20 @@ export default function LearningScreen() {
         ) : visibleCategories.length === 0 ? (
           <View className="py-12 items-center px-4">
             <Typography color="secondary" className="text-center text-sm">
-              {searchQuery ? "No exams match your search." : "No exam categories currently open for preparation."}
+              {searchQuery
+                ? "No exams match your search."
+                : "No exam categories currently open for preparation."}
             </Typography>
           </View>
         ) : (
-          <View className="gap-3.5">
+          <View className="gap-4">
             {visibleCategories.map((category, index) => {
               const isCollapsed = collapsedCategories[category.id] ?? false;
-              const categoryExams = filteredExams.filter((e) => e.category_id === category.id);
-              const isCategoryUnlocked = isAdmin || userAllowedCategoryIds.includes(category.id);
+              const categoryExams = filteredExams.filter(
+                (e) => e.category_id === category.id
+              );
+              const isCategoryUnlocked =
+                isAdmin || userAllowedCategoryIds.includes(category.id);
 
               return (
                 <MotiView
@@ -172,21 +201,26 @@ export default function LearningScreen() {
                   animate={{ opacity: 1, translateY: 0 }}
                   transition={{ delay: index * 50 }}
                 >
-                  <BentoCard variant="glass" rounded="3xl" padding="none" className="overflow-hidden border border-white/80 shadow-md">
+                  <BentoCard
+                    variant="glass"
+                    tone="cobalt"
+                    rounded="3xl"
+                    padding="none"
+                  >
                     {/* Category Accordion Header */}
                     <TouchableOpacity
                       activeOpacity={0.85}
                       onPress={() => toggleCategory(category.id)}
-                      className="p-4 bg-surface-secondary/40 border-b border-border-subtle/50"
+                      className="p-4 border-b border-white/80"
                     >
                       <View className="flex-row items-center justify-between">
-                        {/* Left: Cute Icon + One-line Title & Sub-badge row */}
                         <View className="flex-row items-center flex-1 mr-3">
-                          <View className="w-12 h-12 items-center justify-center bg-white rounded-2xl shadow-2xs border border-primary/10 mr-3">
-                            <Typography className="text-2xl">{category.icon || "🎓"}</Typography>
+                          <View style={styles.catEmojiPill}>
+                            <Typography className="text-2xl">
+                              {category.icon || "🎓"}
+                            </Typography>
                           </View>
                           <View className="flex-1 justify-center">
-                            {/* Strictly 1-line clean title */}
                             <Typography
                               weight="bold"
                               color="primary"
@@ -196,41 +230,59 @@ export default function LearningScreen() {
                               {category.title}
                             </Typography>
 
-                            {/* Cute status row directly underneath */}
                             <View className="flex-row items-center gap-1.5 mt-1.5 flex-wrap">
                               {isCategoryUnlocked ? (
-                                <View className="bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full flex-row items-center shadow-2xs">
-                                  <Typography variant="caption" weight="bold" className="text-[10px] text-emerald-700">
+                                <View className="bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full flex-row items-center">
+                                  <Typography
+                                    variant="caption"
+                                    weight="bold"
+                                    className="text-[10px] text-emerald-700"
+                                  >
                                     Unlocked 🔓
                                   </Typography>
                                 </View>
                               ) : (
-                                <View className="bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 rounded-full flex-row items-center shadow-2xs">
-                                  <Typography variant="caption" weight="bold" className="text-[10px] text-amber-700">
+                                <View className="bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 rounded-full flex-row items-center">
+                                  <Typography
+                                    variant="caption"
+                                    weight="bold"
+                                    className="text-[10px] text-amber-700"
+                                  >
                                     Demo 🎬
                                   </Typography>
                                 </View>
                               )}
 
-                              <View className="bg-primary/10 px-2 py-0.5 rounded-full border border-primary/10">
-                                <Typography variant="caption" weight="bold" color="primary" className="text-[10px]">
-                                  {categoryExams.length} {categoryExams.length === 1 ? "Course" : "Courses"}
+                              <View className="bg-white/90 px-2.5 py-0.5 rounded-full border border-blue-100">
+                                <Typography
+                                  variant="caption"
+                                  weight="bold"
+                                  color="primary"
+                                  className="text-[10px]"
+                                >
+                                  {categoryExams.length}{" "}
+                                  {categoryExams.length === 1
+                                    ? "Course"
+                                    : "Courses"}
                                 </Typography>
                               </View>
-
-                              <Typography variant="caption" color="secondary" className="text-[10px] font-semibold text-slate-400">
-                                CUET-PG
-                              </Typography>
                             </View>
                           </View>
                         </View>
 
-                        {/* Cute rounded chevron on the far right */}
-                        <View className="w-8 h-8 rounded-full bg-white items-center justify-center border border-border-subtle/80 shadow-2xs">
+                        <View style={styles.chevronCircle}>
                           {isCollapsed ? (
-                            <ChevronDown size={16} color="#71818B" strokeWidth={2.2} />
+                            <ChevronDown
+                              size={16}
+                              color="#71818B"
+                              strokeWidth={2.2}
+                            />
                           ) : (
-                            <ChevronUp size={16} color="#1C4966" strokeWidth={2.2} />
+                            <ChevronUp
+                              size={16}
+                              color="#1C4966"
+                              strokeWidth={2.2}
+                            />
                           )}
                         </View>
                       </View>
@@ -238,7 +290,7 @@ export default function LearningScreen() {
 
                     {/* Category Exam Items */}
                     {!isCollapsed && (
-                      <View className="p-3.5 gap-2.5 bg-white">
+                      <View className="p-3.5 gap-2.5">
                         {categoryExams.length === 0 ? (
                           <View className="py-4 items-center">
                             <Typography variant="caption" color="secondary">
@@ -248,11 +300,20 @@ export default function LearningScreen() {
                         ) : (
                           categoryExams.map((exam) => {
                             const examType = exam.id;
-                            const rawTitle = toTitleCase(exam.full_name || exam.id);
-                            // Avoid clumsy duplication if badge already says "CUET PG" and title says "CUET PG Psychology"
+                            const rawTitle = toTitleCase(
+                              exam.full_name || exam.id
+                            );
                             let cleanTitle = rawTitle;
-                            if (exam.id && cleanTitle.toLowerCase().startsWith(exam.id.toLowerCase())) {
-                              const stripped = cleanTitle.slice(exam.id.length).trim().replace(/^[-–—:]\s*/, '');
+                            if (
+                              exam.id &&
+                              cleanTitle
+                                .toLowerCase()
+                                .startsWith(exam.id.toLowerCase())
+                            ) {
+                              const stripped = cleanTitle
+                                .slice(exam.id.length)
+                                .trim()
+                                .replace(/^[-–—:]\s*/, "");
                               if (stripped.length > 0) {
                                 cleanTitle = stripped;
                               }
@@ -262,47 +323,74 @@ export default function LearningScreen() {
                             return (
                               <TouchableOpacity
                                 key={examType}
-                                activeOpacity={0.75}
+                                activeOpacity={0.82}
                                 onPress={() => handleSelectExam(examType)}
-                                className="p-3.5 rounded-2xl border border-border-subtle bg-surface-primary/60 hover:bg-surface-primary"
+                                style={styles.examItemShell}
                               >
-                                <View className="flex-row items-start justify-between">
-                                  <View className="flex-1 mr-3">
-                                    {/* Exam Code Badge */}
-                                    <View className="flex-row items-center gap-2 mb-1.5 flex-wrap">
-                                      <View className="bg-primary/10 px-2.5 py-0.5 rounded-md">
-                                        <Typography variant="caption" weight="bold" color="primary" className="text-xs">
-                                          {exam.id}
-                                        </Typography>
-                                      </View>
-                                      {exam.next_exam_date && (
-                                        <View className="flex-row items-center gap-1 bg-surface-secondary px-2 py-0.5 rounded-md border border-border-subtle">
-                                          <Calendar size={10} color="#71818B" />
-                                          <Typography variant="caption" color="secondary" className="text-[10px]">
-                                            Target: {exam.next_exam_date}
+                                <LinearGradient
+                                  colors={["#FFFFFF", "#F4F8FF", "#E9F2FF"]}
+                                  start={{ x: 0, y: 0 }}
+                                  end={{ x: 1, y: 1 }}
+                                  style={styles.examItemGradient}
+                                >
+                                  <View className="flex-row items-center justify-between">
+                                    <View className="flex-1 mr-3">
+                                      <View className="flex-row items-center gap-2 mb-1.5 flex-wrap">
+                                        <View className="bg-blue-50 border border-blue-200/70 px-2.5 py-0.5 rounded-full">
+                                          <Typography
+                                            variant="caption"
+                                            weight="bold"
+                                            color="primary"
+                                            className="text-[11px]"
+                                          >
+                                            {exam.id}
                                           </Typography>
                                         </View>
-                                      )}
+                                        {exam.next_exam_date && (
+                                          <View className="flex-row items-center gap-1 bg-white/90 px-2.5 py-0.5 rounded-full border border-slate-200/80">
+                                            <Calendar
+                                              size={10}
+                                              color="#2563EB"
+                                            />
+                                            <Typography
+                                              variant="caption"
+                                              color="secondary"
+                                              className="text-[10px]"
+                                            >
+                                              Target: {exam.next_exam_date}
+                                            </Typography>
+                                          </View>
+                                        )}
+                                      </View>
+
+                                      <Typography
+                                        weight="bold"
+                                        color="primary"
+                                        className="text-base leading-snug mb-1"
+                                      >
+                                        {cleanTitle}
+                                      </Typography>
+
+                                      {tagline ? (
+                                        <Typography
+                                          variant="caption"
+                                          color="secondary"
+                                          numberOfLines={2}
+                                          className="text-xs leading-relaxed"
+                                        >
+                                          {tagline}
+                                        </Typography>
+                                      ) : null}
                                     </View>
 
-                                    {/* Clean Title Case (Not shouty all-caps!) */}
-                                    <Typography weight="bold" color="primary" className="text-base leading-snug mb-1">
-                                      {cleanTitle}
-                                    </Typography>
-
-                                    {/* Tagline */}
-                                    {tagline ? (
-                                      <Typography variant="caption" color="secondary" numberOfLines={2} className="text-xs leading-relaxed">
-                                        {tagline}
-                                      </Typography>
-                                    ) : null}
+                                    <LinearGradient
+                                      colors={["#2B6A94", "#1C4966", "#102E42"]}
+                                      style={styles.examArrowPill}
+                                    >
+                                      <ChevronRight size={16} color="#FFFFFF" />
+                                    </LinearGradient>
                                   </View>
-
-                                  {/* Right Chevron */}
-                                  <View className="w-8 h-8 rounded-full bg-primary/10 items-center justify-center mt-1">
-                                    <ChevronRight size={16} color="#1C4966" />
-                                  </View>
-                                </View>
+                                </LinearGradient>
                               </TouchableOpacity>
                             );
                           })
@@ -319,3 +407,87 @@ export default function LearningScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  headerIconPill: {
+    width: 46,
+    height: 46,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.2,
+    borderColor: "rgba(255,255,255,0.35)",
+    shadowColor: "#1C4966",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  searchPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.92)",
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1.3,
+    borderColor: "#FFFFFF",
+    shadowColor: "#1E3A8A",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  catEmojiPill: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1.2,
+    borderColor: "#E0EEFF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+    shadowColor: "#1E3A8A",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  chevronCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  examItemShell: {
+    borderRadius: 20,
+    borderWidth: 1.3,
+    borderColor: "#FFFFFF",
+    overflow: "hidden",
+    shadowColor: "#2563EB",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  examItemGradient: {
+    padding: 14,
+  },
+  examArrowPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#1C4966",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+});

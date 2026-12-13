@@ -23,10 +23,12 @@ import {
   Mail,
   ShieldCheck,
 } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
 import { AppScreen } from "../components/AppScreen";
+import { GlossyMeshBackdrop } from "../components/GlossyMeshBackdrop";
 import { Typography } from "../components/Typography";
 import { useAuthStore } from "../store/auth.store";
 import { supabase } from "../lib/supabase";
@@ -426,7 +428,8 @@ export default function Landing() {
   };
 
   return (
-    <AppScreen backgroundColor="primary">
+    <AppScreen backgroundColor="transparent">
+      <GlossyMeshBackdrop tone="home" />
       <ScrollView
         contentContainerStyle={{ paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
@@ -434,10 +437,19 @@ export default function Landing() {
       >
         {/* Brand Top Header */}
         <View className="items-center px-6 pt-5 pb-4">
-          <View className="w-14 h-14 rounded-2xl bg-white items-center justify-center border border-[#E5EDF2] mb-2.5">
+          <View
+            style={{
+              shadowColor: "#1E3A8A",
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: 0.12,
+              shadowRadius: 12,
+              elevation: 4,
+            }}
+            className="w-16 h-16 rounded-2xl bg-white/95 items-center justify-center border border-white mb-3"
+          >
             <Image
               source={require("../assets/relicus-icon.png")}
-              style={{ width: 38, height: 38 }}
+              style={{ width: 40, height: 40 }}
               resizeMode="contain"
             />
           </View>
@@ -445,14 +457,14 @@ export default function Landing() {
             variant="heading"
             weight="bold"
             color="primary"
-            className="text-2xl font-black tracking-tight text-[#1C4966]"
+            className="text-2xl font-black tracking-tight text-[#0F172A]"
           >
             {mode === "login" ? "Welcome Back" : "Create Your Account"}
           </Typography>
           <Typography
             variant="caption"
             color="secondary"
-            className="text-xs text-[#60727F] mt-1 text-center max-w-[280px]"
+            className="text-xs text-[#475569] mt-1 text-center max-w-[280px]"
           >
             {mode === "login"
               ? "Sign in to continue your courses, mock tests & sessions"
@@ -462,79 +474,78 @@ export default function Landing() {
 
         {/* Auth Box */}
         <View className="px-6 gap-5">
-          {/* Sleek Segmented Switch: Log In first, Sign Up second */}
-          <View className="bg-primary/5 p-1 rounded-2xl border border-primary/10 flex-row">
+          {/* Glossy Segmented Switch */}
+          <View className="bg-white/75 p-1.5 rounded-full border border-white shadow-sm flex-row">
             <TouchableOpacity
               style={{ flex: 1 }}
               activeOpacity={0.85}
               onPress={() => setMode("login")}
+              className="rounded-full overflow-hidden"
             >
-              <View
-                className={twMerge(
-                  clsx(
-                    "py-3 items-center rounded-xl",
-                    mode === "login" ? "bg-primary" : "bg-transparent"
-                  )
-                )}
-              >
-                <Typography
-                  weight="bold"
-                  className={clsx(
-                    "text-sm",
-                    mode === "login" ? "text-white" : "text-secondary"
-                  )}
+              {mode === "login" ? (
+                <LinearGradient
+                  colors={["#24324D", "#111827", "#070B14"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  className="py-3 items-center rounded-full"
                 >
-                  Log In
-                </Typography>
-              </View>
+                  <Typography weight="bold" className="text-sm text-white">
+                    Log In
+                  </Typography>
+                </LinearGradient>
+              ) : (
+                <View className="py-3 items-center rounded-full">
+                  <Typography weight="bold" className="text-sm text-secondary">
+                    Log In
+                  </Typography>
+                </View>
+              )}
             </TouchableOpacity>
 
             <TouchableOpacity
               style={{ flex: 1 }}
               activeOpacity={0.85}
               onPress={() => setMode("signup")}
+              className="rounded-full overflow-hidden"
             >
-              <View
-                className={twMerge(
-                  clsx(
-                    "py-3 items-center rounded-xl",
-                    mode === "signup" ? "bg-primary" : "bg-transparent"
-                  )
-                )}
-              >
-                <Typography
-                  weight="bold"
-                  className={clsx(
-                    "text-sm",
-                    mode === "signup" ? "text-white" : "text-secondary"
-                  )}
+              {mode === "signup" ? (
+                <LinearGradient
+                  colors={["#24324D", "#111827", "#070B14"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  className="py-3 items-center rounded-full"
                 >
-                  Sign Up
-                </Typography>
-              </View>
+                  <Typography weight="bold" className="text-sm text-white">
+                    Sign Up
+                  </Typography>
+                </LinearGradient>
+              ) : (
+                <View className="py-3 items-center rounded-full">
+                  <Typography weight="bold" className="text-sm text-secondary">
+                    Sign Up
+                  </Typography>
+                </View>
+              )}
             </TouchableOpacity>
           </View>
 
-          {/* Google Sign In Button - Android & Web only (complies with Apple App Store Guideline 4.8) */}
+          {/* Google Sign In Button */}
           {Platform.OS !== "ios" && (
             <>
-              <TouchableOpacity
-                activeOpacity={0.85}
+              <Button
+                variant="glass"
+                tone="cobalt"
+                size="md"
                 onPress={handleGoogleSignIn}
                 disabled={isGoogleLoading}
-                className="flex-row items-center justify-center bg-white border border-border-subtle py-3.5 px-4 rounded-2xl"
+                loading={isGoogleLoading}
+                className="w-full"
               >
-                {isGoogleLoading ? (
-                  <ActivityIndicator size="small" color="#1C4966" />
-                ) : (
-                  <View className="flex-row items-center justify-center gap-3">
-                    <GoogleIcon size={20} />
-                    <Typography weight="semibold" color="primary" className="text-sm">
-                      Continue with Google
-                    </Typography>
-                  </View>
-                )}
-              </TouchableOpacity>
+                <GoogleIcon size={20} />
+                <Typography weight="semibold" color="primary" className="text-sm">
+                  Continue with Google
+                </Typography>
+              </Button>
 
               {/* Divider */}
               <View className="flex-row items-center">
@@ -666,7 +677,12 @@ export default function Landing() {
               </Typography>
               <TouchableOpacity
                 activeOpacity={0.7}
-                onPress={() => openExternalLink("https://www.relicus.in/terms-conditions")}
+                onPress={() =>
+                  router.push({
+                    pathname: "/profile/privacy" as any,
+                    params: { tab: "terms" },
+                  })
+                }
               >
                 <Typography
                   variant="bodySecondary"
@@ -685,7 +701,12 @@ export default function Landing() {
               </Typography>
               <TouchableOpacity
                 activeOpacity={0.7}
-                onPress={() => openExternalLink("https://www.relicus.in/privacy-policy")}
+                onPress={() =>
+                  router.push({
+                    pathname: "/profile/privacy" as any,
+                    params: { tab: "privacy" },
+                  })
+                }
               >
                 <Typography
                   variant="bodySecondary"
@@ -702,19 +723,15 @@ export default function Landing() {
           <Button
             onPress={handleContinue}
             disabled={isSubmitting}
+            loading={isSubmitting}
+            tone="obsidian"
             size="lg"
-            className="w-full mt-2 rounded-2xl py-4"
+            className="w-full mt-2"
           >
-            {isSubmitting ? (
-              <ActivityIndicator size="small" color="#ffffff" />
-            ) : (
-              <View className="flex-row items-center justify-center gap-2">
-                <Typography weight="bold" color="white" className="text-base">
-                  {mode === "login" ? "Log In" : "Create Account"}
-                </Typography>
-                <ArrowRight color="#ffffff" size={18} strokeWidth={2.5} />
-              </View>
-            )}
+            <Typography weight="bold" color="white" className="text-base">
+              {mode === "login" ? "Log In" : "Create Account"}
+            </Typography>
+            <ArrowRight color="#ffffff" size={18} strokeWidth={2.5} />
           </Button>
         </View>
       </ScrollView>

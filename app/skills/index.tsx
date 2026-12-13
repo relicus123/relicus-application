@@ -8,8 +8,8 @@ import {
   Alert,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import { LinearGradient } from "expo-linear-gradient";
 import { MotiView } from "moti";
 import {
@@ -28,26 +28,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Typography } from "../../components/Typography";
 import { BentoCard } from "../../components/BentoCard";
 import { Button } from "../../components/Button";
-import { ComingSoonScreen } from "../../components/ComingSoonScreen";
 import { useSkillsStore } from "../../store/skills.store";
 import { useAuthStore } from "../../store/auth.store";
-import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
 
 export default function SkillEnhancementLanding() {
-  // Feature gate: Show Coming Soon screen for deployment (preserves full implementation below)
-  const SHOW_COMING_SOON = true;
-  if (SHOW_COMING_SOON) {
-    return (
-      <ComingSoonScreen
-        title="Skills Academy"
-        tagline="We are on the way!"
-        subtitle="We're curating top industry-ready skill programs, expert mentors, and hands-on projects for you. See you soon!"
-        feature="skills"
-      />
-    );
-  }
-
   const router = useRouter();
   const store = useSkillsStore();
   const authStore = useAuthStore();
@@ -60,13 +44,14 @@ export default function SkillEnhancementLanding() {
     useCallback(() => {
       store.fetchCourses();
       store.fetchCertificateRequests();
+      store.incrementStreak();
     }, [])
   );
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await store.fetchCourses();
-    await store.fetchCertificateRequests();
+    await store.fetchCourses(true);
+    await store.fetchCertificateRequests(true);
     setRefreshing(false);
   };
 
@@ -111,13 +96,13 @@ export default function SkillEnhancementLanding() {
     try {
       const html = `
         <html>
-          <body style="padding: 40px; font-family: sans-serif; text-align: center; border: 15px solid #4f378a; box-sizing: border-box; min-height: 90vh;">
+          <body style="padding: 40px; font-family: sans-serif; text-align: center; border: 15px solid #1E293B; box-sizing: border-box; min-height: 90vh;">
             <div style="margin-top: 50px;">
-              <h1 style="color: #4f378a; font-size: 50px;">Certificate of Completion</h1>
+              <h1 style="color: #1E293B; font-size: 50px;">Certificate of Completion</h1>
               <p style="font-size: 24px; margin-top: 40px;">This is to certify that</p>
-              <h2 style="font-size: 40px; color: #6b4fa3; margin-top: 20px; text-decoration: underline;">${cert.recipientName}</h2>
+              <h2 style="font-size: 40px; color: #3B4981; margin-top: 20px; text-decoration: underline;">${cert.recipientName}</h2>
               <p style="font-size: 24px; margin-top: 20px;">has successfully completed the course</p>
-              <h2 style="font-size: 40px; color: #F59E0B; margin-top: 20px;">${cert.courseTitle}</h2>
+              <h2 style="font-size: 40px; color: #D97706; margin-top: 20px;">${cert.courseTitle}</h2>
               <p style="font-size: 20px; margin-top: 80px;">Issued on: ${new Date(cert.date).toLocaleDateString()}</p>
               <p style="font-size: 20px; margin-top: 10px; color: gray;">Credential ID: ${cert.id}</p>
             </div>
@@ -133,96 +118,189 @@ export default function SkillEnhancementLanding() {
   };
 
   return (
-    <View className="flex-1 bg-surface-primary">
+    <View style={{ flex: 1, backgroundColor: "#F8FAFF" }}>
+      {/* Base Luminous Backdrop Header */}
       <LinearGradient
-        colors={["#FFFFFF", "#EDF5F8", "#E1EFF5"]}
+        colors={["#E7F0FF", "#EFF4FF", "#F8FAFF", "#FFFDF8"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        className="px-6 pb-6 pt-10"
+        style={{ paddingHorizontal: 20, paddingTop: 48, paddingBottom: 16 }}
       >
         <SafeAreaView edges={["top"]}>
-          <View className="flex-row items-center gap-4">
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <TouchableOpacity
               onPress={handleBack}
-              className="w-10 h-10 rounded-full bg-white/70 items-center justify-center border border-border-subtle"
-              activeOpacity={0.7}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                backgroundColor: "rgba(255, 255, 255, 0.9)",
+                alignItems: "center",
+                justifyContent: "center",
+                borderWidth: 1,
+                borderColor: "rgba(226, 232, 240, 0.9)",
+                shadowColor: "#0F172A",
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.06,
+                shadowRadius: 6,
+                elevation: 2,
+              }}
+              activeOpacity={0.75}
+              accessibilityLabel="Back"
             >
-              <ArrowLeft color="#1C4966" size={20} />
+              <ArrowLeft color="#1E293B" size={18} strokeWidth={2.2} />
             </TouchableOpacity>
-            <View className="flex-1">
-              <Typography variant="caption" color="secondary" className="mb-0.5">Relicus Skills Academy</Typography>
-              <Typography variant="heading" weight="bold" color="primary">Skill Enhancement</Typography>
+
+            <View style={{ flex: 1 }}>
+              <Typography
+                style={{
+                  fontSize: 10,
+                  fontWeight: "700",
+                  color: "#64748B",
+                  letterSpacing: 0.8,
+                  textTransform: "uppercase",
+                  marginBottom: 1,
+                }}
+              >
+                Relicus Skills Academy
+              </Typography>
+              <Typography
+                style={{
+                  fontSize: 20,
+                  fontWeight: "900",
+                  color: "#1E293B",
+                  letterSpacing: -0.3,
+                }}
+              >
+                Skill Enhancement
+              </Typography>
             </View>
-            <View className="flex-row items-center gap-1.5 bg-white/40 px-3 py-1.5 rounded-full border border-white/50">
-              <Flame size={16} color="#F59E0B" fill="#F59E0B" />
-              <Typography variant="caption" weight="bold" color="primary">
-                {(userId ? store.streakCount[userId] : 0) || 0} Days
+
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                backgroundColor: "#FEF3C7",
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 20,
+                borderWidth: 1,
+                borderColor: "#FCD34D",
+              }}
+            >
+              <Flame size={15} color="#D97706" fill="#D97706" />
+              <Typography
+                style={{ fontSize: 12, fontWeight: "800", color: "#92400E" }}
+              >
+                {(userId ? store.streakCount[userId] : 0) || 1} Days
               </Typography>
             </View>
           </View>
         </SafeAreaView>
       </LinearGradient>
 
-      {/* Main Tab Segmented Controller */}
-      <View className="flex-row border-b border-border-subtle bg-white">
-        {[
-          { id: "catalog", label: "Catalog" },
-          { id: "my-courses", label: "My Learning" },
-          { id: "certificates", label: "Certificates" },
-          { id: "analytics", label: "Analytics" },
-        ].map((tab) => {
-          const active = store.activeLandingTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              onPress={() => store.setActiveLandingTab(tab.id as any)}
-              className={twMerge(clsx(
-                "flex-1 py-4 items-center border-b-2",
-                active ? "border-primary" : "border-transparent"
-              ))}
-            >
-              <Typography 
-                variant="caption" 
-                weight={active ? "bold" : "medium"} 
-                color={active ? "primary" : "secondary"}
-                className={active ? "" : "opacity-70"}
+      {/* Main Glossy Pill Segmented Controller */}
+      <View style={{ paddingHorizontal: 18, marginVertical: 6 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            backgroundColor: "rgba(255, 255, 255, 0.95)",
+            borderRadius: 20,
+            padding: 4,
+            borderWidth: 1,
+            borderColor: "rgba(226, 232, 240, 0.9)",
+            shadowColor: "#0F172A",
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.05,
+            shadowRadius: 10,
+            elevation: 2,
+          }}
+        >
+          {[
+            { id: "catalog", label: "Catalog" },
+            { id: "my-courses", label: "My Learning" },
+            { id: "certificates", label: "Certificates" },
+            { id: "analytics", label: "Analytics" },
+          ].map((tab) => {
+            const active = store.activeLandingTab === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                onPress={() => store.setActiveLandingTab(tab.id as any)}
+                style={{
+                  flex: 1,
+                  paddingVertical: 10,
+                  alignItems: "center",
+                  borderRadius: 16,
+                  backgroundColor: active ? "#1E293B" : "transparent",
+                }}
+                activeOpacity={0.8}
               >
-                {tab.label}
-              </Typography>
-            </TouchableOpacity>
-          );
-        })}
+                <Typography
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: active ? "800" : "600",
+                    color: active ? "#FFFFFF" : "#64748B",
+                  }}
+                >
+                  {tab.label}
+                </Typography>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
-      <ScrollView 
-        contentContainerStyle={{ padding: 24, paddingBottom: 40 }}
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4f378a" />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#1E293B"
+          />
         }
       >
         {/* TAB 1: CATALOG */}
         {store.activeLandingTab === "catalog" && (
           <MotiView from={{ opacity: 0 }} animate={{ opacity: 1 }}>
             {/* Category horizontal scrolling selector */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-5" contentContainerStyle={{ paddingRight: 24 }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginVertical: 12 }}
+              contentContainerStyle={{ paddingRight: 18 }}
+            >
               {categories.map((cat) => {
                 const active = selectedCategory === cat;
                 return (
                   <TouchableOpacity
                     key={cat}
                     onPress={() => setSelectedCategory(cat)}
-                    className={twMerge(clsx(
-                      "px-4 py-2 rounded-full border mr-2",
-                      active 
-                        ? "bg-primary border-primary" 
-                        : "bg-surface-secondary border-border-subtle"
-                    ))}
+                    activeOpacity={0.8}
+                    style={{
+                      paddingHorizontal: 16,
+                      paddingVertical: 8,
+                      borderRadius: 20,
+                      marginRight: 8,
+                      backgroundColor: active ? "#1E293B" : "#FFFFFF",
+                      borderWidth: 1,
+                      borderColor: active ? "#1E293B" : "#E2E8F0",
+                      shadowColor: active ? "#0F172A" : "transparent",
+                      shadowOffset: { width: 0, height: 2 },
+                      shadowOpacity: 0.08,
+                      shadowRadius: 4,
+                      elevation: active ? 2 : 0,
+                    }}
                   >
-                    <Typography 
-                      variant="caption" 
-                      weight="bold" 
-                      color={active ? "white" : "primary"}
+                    <Typography
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "700",
+                        color: active ? "#FFFFFF" : "#475569",
+                      }}
                     >
                       {cat}
                     </Typography>
@@ -231,95 +309,320 @@ export default function SkillEnhancementLanding() {
               })}
             </ScrollView>
 
-            <Typography variant="body" weight="bold" color="primary" className="mb-4">
+            <Typography
+              style={{
+                fontSize: 13,
+                fontWeight: "700",
+                color: "#1E293B",
+                marginBottom: 14,
+              }}
+            >
               {filteredCourses.length} courses available
             </Typography>
 
             {filteredCourses.map((course) => {
-              const isEnrolled = userId ? (store.enrolledCourseIds[userId] || []).includes(course.id) : false;
+              const isEnrolled = userId
+                ? (store.enrolledCourseIds[userId] || []).includes(course.id)
+                : false;
               return (
                 <TouchableOpacity
                   key={course.id}
-                  activeOpacity={0.9}
+                  activeOpacity={0.92}
                   onPress={() => handleOpenCourse(course.id)}
-                  className="bg-white rounded-3xl p-4 mb-5 border border-border-subtle shadow-sm"
+                  style={{
+                    backgroundColor: "#FFFFFF",
+                    borderRadius: 24,
+                    padding: 16,
+                    marginBottom: 18,
+                    borderWidth: 1.2,
+                    borderColor: "rgba(226, 232, 240, 0.9)",
+                    shadowColor: "#0F172A",
+                    shadowOffset: { width: 0, height: 8 },
+                    shadowOpacity: 0.08,
+                    shadowRadius: 16,
+                    elevation: 4,
+                    overflow: "hidden",
+                    position: "relative",
+                  }}
                 >
-                  {/* Premium Image Header */}
-                  <View className="w-full h-40 rounded-2xl overflow-hidden relative mb-3">
-                    {course.thumbnail && String(course.thumbnail).trim().startsWith('http') ? (
-                      <Image source={{ uri: String(course.thumbnail).trim() }} className="w-full h-full" resizeMode="cover" />
+                  {/* Specular Highlight */}
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 1,
+                      backgroundColor: "rgba(255, 255, 255, 0.9)",
+                      zIndex: 10,
+                    }}
+                    pointerEvents="none"
+                  />
+
+                  {/* Thumbnail Banner */}
+                  <View
+                    style={{
+                      width: "100%",
+                      height: 150,
+                      borderRadius: 18,
+                      overflow: "hidden",
+                      position: "relative",
+                      marginBottom: 14,
+                      backgroundColor: "#F1F5F9",
+                    }}
+                  >
+                    {course.thumbnail &&
+                    String(course.thumbnail).trim().startsWith("http") ? (
+                      <Image
+                        source={{ uri: String(course.thumbnail).trim() }}
+                        style={{ width: "100%", height: "100%" }}
+                        resizeMode="cover"
+                      />
                     ) : (
-                      <View className="w-full h-full bg-primary/10 items-center justify-center">
-                        <Typography className="text-5xl">{course.thumbnail || "📚"}</Typography>
+                      <View
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          backgroundColor: "#EEF2FF",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Typography style={{ fontSize: 44 }}>
+                          {course.thumbnail || "📚"}
+                        </Typography>
                       </View>
                     )}
-                    <View className="absolute top-3 left-3 bg-white/95 px-2.5 py-1 rounded-lg">
-                      <Typography variant="caption" weight="bold" color="primary" className="text-[10px]">
+                    <View
+                      style={{
+                        position: "absolute",
+                        top: 10,
+                        left: 10,
+                        backgroundColor: "rgba(15, 23, 42, 0.85)",
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: 12,
+                      }}
+                    >
+                      <Typography
+                        style={{
+                          fontSize: 10,
+                          fontWeight: "800",
+                          color: "#FFFFFF",
+                        }}
+                      >
                         {course.category} • {course.level}
                       </Typography>
                     </View>
                   </View>
 
-                  <View className="mb-3">
-                    <Typography variant="title" weight="bold" color="primary" className="mb-1">{course.title}</Typography>
-                    <Typography variant="caption" color="secondary">Instructor: {course.instructor}</Typography>
+                  <View style={{ marginBottom: 10 }}>
+                    <Typography
+                      style={{
+                        fontSize: 16,
+                        fontWeight: "800",
+                        color: "#1E293B",
+                        marginBottom: 3,
+                      }}
+                    >
+                      {course.title}
+                    </Typography>
+                    <Typography
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "500",
+                        color: "#64748B",
+                      }}
+                    >
+                      Instructor: {course.instructor}
+                    </Typography>
                   </View>
 
-                  {/* Skills tags */}
-                  <View className="flex-row flex-wrap gap-2 mb-3">
+                  {/* Skill Badges */}
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      flexWrap: "wrap",
+                      gap: 6,
+                      marginBottom: 12,
+                    }}
+                  >
                     {course.skillsLearned.slice(0, 3).map((skill) => (
-                      <View key={skill} className="bg-primary/5 px-2.5 py-1.5 rounded-lg border border-primary/10">
-                        <Typography variant="caption" weight="bold" color="primary" className="text-[11px] text-[#6b4fa3]">
+                      <View
+                        key={skill}
+                        style={{
+                          backgroundColor: "#F5F3FF",
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: "#DDD6FE",
+                        }}
+                      >
+                        <Typography
+                          style={{
+                            fontSize: 11,
+                            fontWeight: "700",
+                            color: "#6D28D9",
+                          }}
+                        >
                           {skill}
                         </Typography>
                       </View>
                     ))}
                     {course.skillsLearned.length > 3 && (
-                      <View className="bg-surface-secondary px-2.5 py-1.5 rounded-lg">
-                        <Typography variant="caption" color="secondary" className="text-[11px]">
+                      <View
+                        style={{
+                          backgroundColor: "#F1F5F9",
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                          borderRadius: 12,
+                        }}
+                      >
+                        <Typography
+                          style={{
+                            fontSize: 11,
+                            fontWeight: "600",
+                            color: "#64748B",
+                          }}
+                        >
                           +{course.skillsLearned.length - 3} more
                         </Typography>
                       </View>
                     )}
                   </View>
 
-                  <View className="h-[1px] bg-border-subtle my-3" />
+                  <View
+                    style={{
+                      height: 1,
+                      backgroundColor: "#F1F5F9",
+                      marginVertical: 10,
+                    }}
+                  />
 
-                  {/* Dynamically calculate live metrics */}
+                  {/* Live Metrics */}
                   {(() => {
-                    const totalLessons = course.modules.flatMap(m => m.lessons).length;
-                    const liveDuration = Math.max(1, Math.ceil(totalLessons / 3)) + " weeks";
-                    const courseReviews = store.reviews.filter(r => r.courseId === course.id);
-                    const liveRating = courseReviews.length > 0 
-                      ? (courseReviews.reduce((sum, r) => sum + r.rating, 0) / courseReviews.length).toFixed(1)
-                      : course.rating;
-                    const liveLearnersCount = course.learnersCount + (isEnrolled ? 1 : 0);
+                    const totalLessons = course.modules.flatMap(
+                      (m) => m.lessons
+                    ).length;
+                    const liveDuration =
+                      Math.max(1, Math.ceil(totalLessons / 3)) + " weeks";
+                    const courseReviews = store.reviews.filter(
+                      (r) => r.courseId === course.id
+                    );
+                    const liveRating =
+                      courseReviews.length > 0
+                        ? (
+                            courseReviews.reduce(
+                              (sum, r) => sum + r.rating,
+                              0
+                            ) / courseReviews.length
+                          ).toFixed(1)
+                        : course.rating;
+                    const liveLearnersCount =
+                      course.learnersCount + (isEnrolled ? 1 : 0);
 
                     return (
-                      <View className="flex-row justify-between mb-4 px-1">
-                        <View className="flex-row items-center gap-1.5">
-                          <Clock size={14} color="#79747e" />
-                          <Typography variant="caption" weight="bold" color="secondary" className="text-[11px]">{liveDuration}</Typography>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          marginBottom: 14,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 5,
+                          }}
+                        >
+                          <Clock size={13} color="#64748B" />
+                          <Typography
+                            style={{
+                              fontSize: 11,
+                              fontWeight: "700",
+                              color: "#64748B",
+                            }}
+                          >
+                            {liveDuration}
+                          </Typography>
                         </View>
-                        <View className="flex-row items-center gap-1.5">
-                          <Star size={14} color="#F1C40F" fill="#F1C40F" />
-                          <Typography variant="caption" weight="bold" color="secondary" className="text-[11px]">{liveRating}</Typography>
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 5,
+                          }}
+                        >
+                          <Star size={13} color="#D97706" fill="#D97706" />
+                          <Typography
+                            style={{
+                              fontSize: 11,
+                              fontWeight: "700",
+                              color: "#64748B",
+                            }}
+                          >
+                            {liveRating}
+                          </Typography>
                         </View>
-                        <View className="flex-row items-center gap-1.5">
-                          <Users size={14} color="#79747e" />
-                          <Typography variant="caption" weight="bold" color="secondary" className="text-[11px]">{liveLearnersCount} Enrolled</Typography>
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 5,
+                          }}
+                        >
+                          <Users size={13} color="#64748B" />
+                          <Typography
+                            style={{
+                              fontSize: 11,
+                              fontWeight: "700",
+                              color: "#64748B",
+                            }}
+                          >
+                            {liveLearnersCount} Enrolled
+                          </Typography>
                         </View>
                       </View>
                     );
                   })()}
 
-                  <Button
-                    onPress={() => isEnrolled ? handleOpenCourse(course.id) : handleEnroll(course.id)}
-                    variant={isEnrolled ? "outline" : "primary"}
-                    className="w-full"
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() =>
+                      isEnrolled
+                        ? handleOpenCourse(course.id)
+                        : handleEnroll(course.id)
+                    }
+                    style={{ borderRadius: 16, overflow: "hidden" }}
                   >
-                    {isEnrolled ? "Open Dashboard" : "Enroll Now"}
-                  </Button>
+                    <LinearGradient
+                      colors={
+                        isEnrolled
+                          ? ["#3B4981", "#1E293B"]
+                          : ["#24324D", "#111827", "#070B14"]
+                      }
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={{
+                        paddingVertical: 12,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderRadius: 16,
+                      }}
+                    >
+                      <Typography
+                        style={{
+                          fontSize: 13,
+                          fontWeight: "800",
+                          color: "#FFFFFF",
+                        }}
+                      >
+                        {isEnrolled ? "Open Dashboard" : "Enroll Now"}
+                      </Typography>
+                    </LinearGradient>
+                  </TouchableOpacity>
                 </TouchableOpacity>
               );
             })}
@@ -329,7 +632,14 @@ export default function SkillEnhancementLanding() {
         {/* TAB 2: MY LEARNING */}
         {store.activeLandingTab === "my-courses" && (
           <MotiView from={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            <Typography variant="body" weight="bold" color="primary" className="mb-4">
+            <Typography
+              style={{
+                fontSize: 14,
+                fontWeight: "800",
+                color: "#1E293B",
+                marginVertical: 12,
+              }}
+            >
               Enrolled Courses ({enrolledCourses.length})
             </Typography>
 
@@ -338,63 +648,175 @@ export default function SkillEnhancementLanding() {
                 const allLessons = course.modules.flatMap((m) => m.lessons);
                 const totalLessons = allLessons.length;
                 let totalProgressSum = 0;
-                allLessons.forEach(lesson => {
+                allLessons.forEach((lesson) => {
                   const key = `${userId}_${course.id}_${lesson.id}`;
-                  totalProgressSum += store.lessonProgress[key]?.progress || 0;
+                  totalProgressSum +=
+                    store.lessonProgress[key]?.progress || 0;
                 });
-                const progressPercent = totalLessons > 0 ? Math.round(totalProgressSum / totalLessons) : 0;
-                const completedLessons = Object.keys(store.lessonProgress).filter(
-                  (key) => key.startsWith(`${userId}_${course.id}_`) && store.lessonProgress[key].completed
+                const progressPercent =
+                  totalLessons > 0
+                    ? Math.round(totalProgressSum / totalLessons)
+                    : 0;
+                const completedLessons = Object.keys(
+                  store.lessonProgress
+                ).filter(
+                  (key) =>
+                    key.startsWith(`${userId}_${course.id}_`) &&
+                    store.lessonProgress[key].completed
                 ).length;
 
                 return (
                   <TouchableOpacity
                     key={course.id}
+                    activeOpacity={0.92}
                     onPress={() => handleOpenCourse(course.id)}
-                    className="bg-white rounded-3xl p-4 mb-5 border border-border-subtle shadow-sm"
+                    style={{
+                      backgroundColor: "#FFFFFF",
+                      borderRadius: 24,
+                      padding: 16,
+                      marginBottom: 18,
+                      borderWidth: 1.2,
+                      borderColor: "rgba(226, 232, 240, 0.9)",
+                      shadowColor: "#0F172A",
+                      shadowOffset: { width: 0, height: 8 },
+                      shadowOpacity: 0.08,
+                      shadowRadius: 16,
+                      elevation: 4,
+                    }}
                   >
-                    {/* Premium Image Header */}
-                    <View className="w-full h-32 rounded-2xl overflow-hidden relative mb-3">
-                      {course.thumbnail && String(course.thumbnail).trim().startsWith('http') ? (
-                        <Image source={{ uri: String(course.thumbnail).trim() }} className="w-full h-full" resizeMode="cover" />
+                    <View
+                      style={{
+                        width: "100%",
+                        height: 120,
+                        borderRadius: 18,
+                        overflow: "hidden",
+                        marginBottom: 12,
+                        backgroundColor: "#F1F5F9",
+                      }}
+                    >
+                      {course.thumbnail &&
+                      String(course.thumbnail).trim().startsWith("http") ? (
+                        <Image
+                          source={{ uri: String(course.thumbnail).trim() }}
+                          style={{ width: "100%", height: "100%" }}
+                          resizeMode="cover"
+                        />
                       ) : (
-                        <View className="w-full h-full bg-primary/10 items-center justify-center">
-                          <Typography className="text-5xl">{course.thumbnail || "📚"}</Typography>
+                        <View
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            backgroundColor: "#EEF2FF",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Typography style={{ fontSize: 40 }}>
+                            {course.thumbnail || "📚"}
+                          </Typography>
                         </View>
                       )}
-                      <View className="absolute top-3 left-3 bg-white/95 px-2.5 py-1 rounded-lg">
-                        <Typography variant="caption" weight="bold" color="primary" className="text-[10px]">
-                          {course.category}
+                    </View>
+
+                    <Typography
+                      style={{
+                        fontSize: 16,
+                        fontWeight: "800",
+                        color: "#1E293B",
+                        marginBottom: 3,
+                      }}
+                    >
+                      {course.title}
+                    </Typography>
+                    <Typography
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "500",
+                        color: "#64748B",
+                        marginBottom: 12,
+                      }}
+                    >
+                      {completedLessons} of {totalLessons} lessons completed
+                    </Typography>
+
+                    <View
+                      style={{
+                        paddingTop: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: "#F1F5F9",
+                      }}
+                    >
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          marginBottom: 6,
+                        }}
+                      >
+                        <Typography
+                          style={{
+                            fontSize: 12,
+                            fontWeight: "600",
+                            color: "#64748B",
+                          }}
+                        >
+                          Progress
+                        </Typography>
+                        <Typography
+                          style={{
+                            fontSize: 12,
+                            fontWeight: "800",
+                            color: "#1E293B",
+                          }}
+                        >
+                          {progressPercent}%
                         </Typography>
                       </View>
-                    </View>
-
-                    <View className="mb-3">
-                      <Typography variant="title" weight="bold" color="primary" className="mb-1">{course.title}</Typography>
-                      <Typography variant="caption" color="secondary">
-                        {completedLessons} of {totalLessons} lessons completed
-                      </Typography>
-                    </View>
-
-                    <View className="mt-3 pt-3 border-t border-border-subtle">
-                      <View className="flex-row justify-between mb-2">
-                        <Typography variant="caption" color="secondary">Course Progress</Typography>
-                        <Typography variant="caption" weight="bold" color="primary">{progressPercent}%</Typography>
-                      </View>
-                      <View className="h-1.5 bg-surface-secondary rounded-full overflow-hidden">
-                        <View className="h-full bg-primary rounded-full" style={{ width: `${progressPercent}%` }} />
+                      <View
+                        style={{
+                          height: 6,
+                          backgroundColor: "#F1F5F9",
+                          borderRadius: 3,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <View
+                          style={{
+                            height: "100%",
+                            backgroundColor: "#2563EB",
+                            borderRadius: 3,
+                            width: `${progressPercent}%`,
+                          }}
+                        />
                       </View>
                     </View>
                   </TouchableOpacity>
-                )
+                );
               })
             ) : (
-              <View className="items-center justify-center p-8 gap-3">
-                <BookOpen size={48} color="#4f378a" className="opacity-50" />
-                <Typography variant="body" color="secondary" className="text-center mb-2">
+              <View
+                style={{
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: 32,
+                  gap: 12,
+                }}
+              >
+                <BookOpen size={44} color="#94A3B8" />
+                <Typography
+                  style={{
+                    fontSize: 13,
+                    fontWeight: "600",
+                    color: "#64748B",
+                    textAlign: "center",
+                  }}
+                >
                   You are not enrolled in any courses yet.
                 </Typography>
-                <Button onPress={() => store.setActiveLandingTab("catalog")} variant="primary">
+                <Button
+                  onPress={() => store.setActiveLandingTab("catalog")}
+                  variant="primary"
+                >
                   Browse Catalog
                 </Button>
               </View>
@@ -405,90 +827,241 @@ export default function SkillEnhancementLanding() {
         {/* TAB 3: CERTIFICATES */}
         {store.activeLandingTab === "certificates" && (
           <MotiView from={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            <Typography variant="body" weight="bold" color="primary" className="mb-4">
+            <Typography
+              style={{
+                fontSize: 14,
+                fontWeight: "800",
+                color: "#1E293B",
+                marginVertical: 12,
+              }}
+            >
               Earned Credentials ({earnedCertificates.length})
             </Typography>
             {earnedCertificates.length > 0 ? (
               earnedCertificates.map((cert) => (
-                <View key={cert.id} className="flex-row items-center bg-white rounded-2xl p-4 border border-border-subtle mb-3 shadow-sm">
-                  <Award size={36} color="#F1C40F" className="mr-3" />
-                  <View className="flex-1">
-                    <Typography variant="caption" weight="bold" color="secondary" className="text-[9px] mb-1">
+                <View
+                  key={cert.id}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    backgroundColor: "#FFFFFF",
+                    borderRadius: 20,
+                    padding: 16,
+                    borderWidth: 1,
+                    borderColor: "#E2E8F0",
+                    marginBottom: 12,
+                    shadowColor: "#0F172A",
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.05,
+                    shadowRadius: 10,
+                    elevation: 2,
+                  }}
+                >
+                  <Award size={32} color="#D97706" style={{ marginRight: 12 }} />
+                  <View style={{ flex: 1 }}>
+                    <Typography
+                      style={{
+                        fontSize: 9,
+                        fontWeight: "800",
+                        color: "#D97706",
+                        letterSpacing: 0.8,
+                        marginBottom: 2,
+                      }}
+                    >
                       PROFESSIONAL CREDENTIAL
                     </Typography>
-                    <Typography variant="body" weight="bold" color="primary" className="mb-1">
+                    <Typography
+                      style={{
+                        fontSize: 14,
+                        fontWeight: "800",
+                        color: "#1E293B",
+                        marginBottom: 2,
+                      }}
+                    >
                       {cert.courseTitle}
                     </Typography>
-                    <Typography variant="caption" color="secondary" className="text-[10px]">
-                      Issued to {cert.recipientName} on {new Date(cert.date).toLocaleDateString()}
+                    <Typography
+                      style={{
+                        fontSize: 11,
+                        fontWeight: "500",
+                        color: "#64748B",
+                      }}
+                    >
+                      Issued to {cert.recipientName} on{" "}
+                      {new Date(cert.date).toLocaleDateString()}
                     </Typography>
                   </View>
-                  <TouchableOpacity onPress={() => handleDownloadCertificate(cert)} className="p-2.5 bg-surface-secondary rounded-full ml-2">
-                    <Download size={20} color="#4f378a" />
+                  <TouchableOpacity
+                    onPress={() => handleDownloadCertificate(cert)}
+                    style={{
+                      padding: 10,
+                      backgroundColor: "#F1F5F9",
+                      borderRadius: 20,
+                      marginLeft: 8,
+                    }}
+                  >
+                    <Download size={18} color="#1E293B" />
                   </TouchableOpacity>
                 </View>
               ))
             ) : (
-              <View className="items-center justify-center p-8 gap-3">
-                <Award size={48} color="#4f378a" className="opacity-50" />
-                <Typography variant="body" color="secondary" className="text-center">
+              <View
+                style={{
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: 32,
+                  gap: 12,
+                }}
+              >
+                <Award size={44} color="#94A3B8" />
+                <Typography
+                  style={{
+                    fontSize: 13,
+                    fontWeight: "600",
+                    color: "#64748B",
+                    textAlign: "center",
+                  }}
+                >
                   No certificates earned yet.
                 </Typography>
               </View>
             )}
 
-            <View className="h-[1px] bg-border-subtle my-6" />
-            
-            <Typography variant="body" weight="bold" color="primary" className="mb-1">
+            <View
+              style={{
+                height: 1,
+                backgroundColor: "#E2E8F0",
+                marginVertical: 20,
+              }}
+            />
+
+            <Typography
+              style={{
+                fontSize: 14,
+                fontWeight: "800",
+                color: "#1E293B",
+                marginBottom: 2,
+              }}
+            >
               Available for Certification
             </Typography>
-            <Typography variant="caption" color="secondary" className="mb-4">
+            <Typography
+              style={{
+                fontSize: 12,
+                fontWeight: "500",
+                color: "#64748B",
+                marginBottom: 14,
+              }}
+            >
               Request a certificate for courses you've completed.
             </Typography>
-            
+
             {enrolledCourses.length > 0 ? (
               enrolledCourses.map((c) => {
-                const request = store.certificateRequests.find(r => r.courseId === c.id);
-                const isEarned = earnedCertificates.some(cert => cert.courseId === c.id);
-                
-                if (isEarned) return null; // Don't show if already earned
+                const request = store.certificateRequests.find(
+                  (r) => r.courseId === c.id
+                );
+                const isEarned = earnedCertificates.some(
+                  (cert) => cert.courseId === c.id
+                );
 
-                // Calculate progress
+                if (isEarned) return null;
+
                 const allLessons = c.modules.flatMap((m) => m.lessons);
                 const totalLessons = allLessons.length;
                 let totalProgressSum = 0;
-                allLessons.forEach(lesson => {
+                allLessons.forEach((lesson) => {
                   const key = `${userId}_${c.id}_${lesson.id}`;
-                  totalProgressSum += store.lessonProgress[key]?.progress || 0;
+                  totalProgressSum +=
+                    store.lessonProgress[key]?.progress || 0;
                 });
-                const progressPercent = totalLessons > 0 ? Math.round(totalProgressSum / totalLessons) : 0;
-                
+                const progressPercent =
+                  totalLessons > 0
+                    ? Math.round(totalProgressSum / totalLessons)
+                    : 0;
+
                 return (
-                  <View key={c.id} className="flex-row items-center bg-white rounded-2xl p-4 border border-border-subtle mb-3 shadow-sm">
-                    <View className="flex-1">
-                      <Typography variant="body" weight="bold" color="primary" className="mb-1">
+                  <View
+                    key={c.id}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      backgroundColor: "#FFFFFF",
+                      borderRadius: 20,
+                      padding: 16,
+                      borderWidth: 1,
+                      borderColor: "#E2E8F0",
+                      marginBottom: 12,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Typography
+                        style={{
+                          fontSize: 14,
+                          fontWeight: "800",
+                          color: "#1E293B",
+                          marginBottom: 2,
+                        }}
+                      >
                         {c.title}
                       </Typography>
                       {request ? (
-                        <Typography variant="caption" weight="bold" className="text-[#F59E0B]">
+                        <Typography
+                          style={{
+                            fontSize: 11,
+                            fontWeight: "700",
+                            color: "#D97706",
+                          }}
+                        >
                           Status: {request.status}
                         </Typography>
                       ) : (
-                        <Typography variant="caption" className={progressPercent >= 100 ? "text-[#10B981]" : "text-[#79747e]"}>
-                          {progressPercent >= 100 ? "Ready to claim!" : `Course Progress: ${progressPercent}%`}
+                        <Typography
+                          style={{
+                            fontSize: 11,
+                            fontWeight: "600",
+                            color:
+                              progressPercent >= 100 ? "#16A34A" : "#64748B",
+                          }}
+                        >
+                          {progressPercent >= 100
+                            ? "Ready to claim!"
+                            : `Course Progress: ${progressPercent}%`}
                         </Typography>
                       )}
                     </View>
                     {!request && (
-                      <TouchableOpacity 
-                        onPress={() => progressPercent >= 100 ? store.requestCertificate(c.id, c.title, authStore.currentUser?.username || authStore.currentUser?.email || "Student") : Alert.alert("Course Incomplete", "Please complete the course 100% to request a certificate.")}
-                        className={twMerge(clsx(
-                          "px-4 py-2 rounded-xl ml-2",
-                          progressPercent >= 100 ? "bg-primary" : "bg-surface-secondary border border-border-subtle"
-                        ))}
+                      <TouchableOpacity
+                        onPress={() =>
+                          progressPercent >= 100
+                            ? store.requestCertificate(
+                                c.id,
+                                c.title,
+                                authStore.currentUser?.username ||
+                                  authStore.currentUser?.email ||
+                                  "Student"
+                              )
+                            : Alert.alert(
+                                "Course Incomplete",
+                                "Please complete the course 100% to request a certificate."
+                              )
+                        }
                         activeOpacity={progressPercent >= 100 ? 0.8 : 1}
+                        style={{
+                          paddingHorizontal: 16,
+                          paddingVertical: 8,
+                          borderRadius: 14,
+                          backgroundColor:
+                            progressPercent >= 100 ? "#1E293B" : "#F1F5F9",
+                        }}
                       >
-                        <Typography variant="caption" weight="bold" color={progressPercent >= 100 ? "white" : "secondary"}>
+                        <Typography
+                          style={{
+                            fontSize: 11,
+                            fontWeight: "800",
+                            color: progressPercent >= 100 ? "#FFFFFF" : "#64748B",
+                          }}
+                        >
                           Request
                         </Typography>
                       </TouchableOpacity>
@@ -497,7 +1070,14 @@ export default function SkillEnhancementLanding() {
                 );
               })
             ) : (
-              <Typography variant="caption" color="secondary" className="text-center">
+              <Typography
+                style={{
+                  fontSize: 12,
+                  fontWeight: "500",
+                  color: "#64748B",
+                  textAlign: "center",
+                }}
+              >
                 Enroll in courses to request certificates.
               </Typography>
             )}
@@ -507,45 +1087,145 @@ export default function SkillEnhancementLanding() {
         {/* TAB 4: ANALYTICS */}
         {store.activeLandingTab === "analytics" && (
           <MotiView from={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            <View className="flex-row gap-3 mb-5">
-              <BentoCard variant="secondary" padding="lg" className="flex-1 bg-white border border-border-subtle shadow-sm items-center">
-                <Typography variant="caption" weight="bold" color="secondary" className="mb-2">Study Duration</Typography>
-                <Typography variant="title" weight="bold" color="primary" className="mb-1">
-                  {userId ? (store.learningHours[userId] || 0).toFixed(1) : "0.0"} hrs
+            <View style={{ flexDirection: "row", gap: 12, marginVertical: 12 }}>
+              <BentoCard
+                variant="secondary"
+                padding="lg"
+                style={{
+                  flex: 1,
+                  backgroundColor: "#FFFFFF",
+                  borderColor: "#E2E8F0",
+                  alignItems: "center",
+                }}
+              >
+                <Typography
+                  style={{
+                    fontSize: 11,
+                    fontWeight: "700",
+                    color: "#64748B",
+                    marginBottom: 6,
+                  }}
+                >
+                  Study Duration
                 </Typography>
-                <Typography variant="caption" color="secondary" className="text-[10px]">Total hours spent</Typography>
+                <Typography
+                  style={{
+                    fontSize: 20,
+                    fontWeight: "900",
+                    color: "#1E293B",
+                    marginBottom: 2,
+                  }}
+                >
+                  {userId
+                    ? (store.learningHours[userId] || 0).toFixed(1)
+                    : "0.0"}{" "}
+                  hrs
+                </Typography>
+                <Typography
+                  style={{ fontSize: 10, fontWeight: "500", color: "#64748B" }}
+                >
+                  Total hours spent
+                </Typography>
               </BentoCard>
 
-              <BentoCard variant="secondary" padding="lg" className="flex-1 bg-white border border-border-subtle shadow-sm items-center">
-                <Typography variant="caption" weight="bold" color="secondary" className="mb-2">Weekly Streak</Typography>
-                <Typography variant="title" weight="bold" color="primary" className="mb-1">
-                  {userId ? (store.streakCount[userId] || 0) : 0} days
+              <BentoCard
+                variant="secondary"
+                padding="lg"
+                style={{
+                  flex: 1,
+                  backgroundColor: "#FFFFFF",
+                  borderColor: "#E2E8F0",
+                  alignItems: "center",
+                }}
+              >
+                <Typography
+                  style={{
+                    fontSize: 11,
+                    fontWeight: "700",
+                    color: "#64748B",
+                    marginBottom: 6,
+                  }}
+                >
+                  Weekly Streak
                 </Typography>
-                <Typography variant="caption" color="secondary" className="text-[10px]">Daily consistency</Typography>
+                <Typography
+                  style={{
+                    fontSize: 20,
+                    fontWeight: "900",
+                    color: "#1E293B",
+                    marginBottom: 2,
+                  }}
+                >
+                  {(userId ? store.streakCount[userId] : 0) || 1} days
+                </Typography>
+                <Typography
+                  style={{ fontSize: 10, fontWeight: "500", color: "#64748B" }}
+                >
+                  Daily consistency
+                </Typography>
               </BentoCard>
             </View>
 
             {/* Recent Activities */}
-            <BentoCard variant="secondary" padding="lg" className="bg-white border border-border-subtle shadow-sm">
-              <View className="flex-row items-center gap-2 mb-4">
-                <Activity size={18} color="#4f378a" />
-                <Typography variant="body" weight="bold" color="primary">Learning History Log</Typography>
+            <BentoCard
+              variant="secondary"
+              padding="lg"
+              style={{ backgroundColor: "#FFFFFF", borderColor: "#E2E8F0" }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  marginBottom: 14,
+                }}
+              >
+                <Activity size={18} color="#2563EB" />
+                <Typography
+                  style={{ fontSize: 14, fontWeight: "800", color: "#1E293B" }}
+                >
+                  Learning History Log
+                </Typography>
               </View>
               <View>
                 {store.activityFeed.slice(0, 8).map((activity, idx) => (
-                  <View 
-                    key={activity.id} 
-                    className={twMerge(clsx(
-                      "flex-row items-center gap-3 py-3",
-                      idx !== Math.min(store.activityFeed.length, 8) - 1 && "border-b border-border-subtle"
-                    ))}
+                  <View
+                    key={activity.id}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                      paddingVertical: 10,
+                      borderBottomWidth:
+                        idx !== Math.min(store.activityFeed.length, 8) - 1
+                          ? 1
+                          : 0,
+                      borderBottomColor: "#F1F5F9",
+                    }}
                   >
-                    <Typography variant="body" weight="bold" className="text-[#10B981]">✓</Typography>
-                    <View className="flex-1">
-                      <Typography variant="caption" weight="bold" color="primary" className="mb-0.5">
+                    <Typography
+                      style={{ fontSize: 13, fontWeight: "900", color: "#16A34A" }}
+                    >
+                      ✓
+                    </Typography>
+                    <View style={{ flex: 1 }}>
+                      <Typography
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "700",
+                          color: "#1E293B",
+                          marginBottom: 1,
+                        }}
+                      >
                         {activity.title}
                       </Typography>
-                      <Typography variant="caption" color="secondary" className="text-[10px]">
+                      <Typography
+                        style={{
+                          fontSize: 10,
+                          fontWeight: "500",
+                          color: "#64748B",
+                        }}
+                      >
                         {new Date(activity.timestamp).toLocaleDateString()}
                       </Typography>
                     </View>

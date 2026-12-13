@@ -1,6 +1,7 @@
 import React from "react";
-import { View, ViewProps, StyleSheet } from "react-native";
+import { View, StyleSheet } from "react-native";
 import { BlurView, BlurViewProps } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -15,10 +16,10 @@ interface GlassSurfaceProps extends BlurViewProps {
 
 export function GlassSurface({
   children,
-  intensity = 50,
+  intensity = 55,
   tint = "light",
   className,
-  rounded = "xl",
+  rounded = "2xl",
   hasBorder = true,
   style,
   ...props
@@ -38,18 +39,41 @@ export function GlassSurface({
     clsx(
       "overflow-hidden",
       roundedClasses[rounded],
-      hasBorder && "border border-surface-glass/40",
+      hasBorder && "border border-white",
       className
     )
   );
 
   return (
-    <View className={containerClasses} style={style}>
-      <BlurView intensity={intensity} tint={tint} style={StyleSheet.absoluteFill} {...props} />
-      {/* Content wrapper to ensure it stays above blur */}
-      <View className="z-10">
-        {children}
-      </View>
+    <View className={containerClasses} style={[styles.glassShadow, style]}>
+      <BlurView
+        intensity={intensity}
+        tint={tint}
+        style={StyleSheet.absoluteFill}
+        {...props}
+      />
+      <LinearGradient
+        colors={
+          tint === "dark"
+            ? ["rgba(15, 23, 42, 0.72)", "rgba(15, 23, 42, 0.56)"]
+            : ["rgba(255, 255, 255, 0.92)", "rgba(239, 246, 255, 0.76)"]
+        }
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
+      />
+      <View className="z-10">{children}</View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  glassShadow: {
+    shadowColor: "#1E3A8A",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 3,
+  },
+});

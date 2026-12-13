@@ -14,7 +14,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { WebView } from "react-native-webview";
-import * as ScreenCapture from "expo-screen-capture";
+import {
+  preventScreenCaptureSafe,
+  allowScreenCaptureSafe,
+  addScreenshotListenerSafe,
+} from "../../lib/screenCapture";
 import { ArrowLeft, ShieldCheck, AlertCircle, RefreshCw, ExternalLink } from "lucide-react-native";
 
 import { Typography } from "../Typography";
@@ -45,36 +49,35 @@ export const CoachingPDFViewerModal: React.FC<CoachingPDFViewerModalProps> = ({
   const [totalPages, setTotalPages] = useState<number | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [statusText, setStatusText] = useState<string>("Opening Protected Document...");
+  const [webReloadKey, setWebReloadKey] = useState(0);
   const webViewRef = useRef<WebView>(null);
   const screenshotSubRef = useRef<any>(null);
 
-  // 1. Strictly Disable Screenshots & Screen Recording
+  // 1. Strictly Disable Screenshots & Screen Recording (native only)
   useEffect(() => {
     if (!visible) return;
 
     let isSubscribed = true;
 
     const enableProtection = async () => {
-      try {
-        await ScreenCapture.preventScreenCaptureAsync("coaching_pdf_reader");
-      } catch (e) {
-        console.warn("Screen capture prevention not supported:", e);
+      await preventScreenCaptureSafe("coaching_pdf_reader");
+      if (!isSubscribed) {
+        await allowScreenCaptureSafe("coaching_pdf_reader");
+        return;
       }
 
-      try {
-        screenshotSubRef.current = ScreenCapture.addScreenshotListener(() => {
-          if (isSubscribed) {
-            Alert.alert(
-              "Security Policy Notice 🔒",
-              "Capturing or taking screenshots of study materials and revision notes is strictly disabled by institutional security policy.",
-              [{ text: "I Understand" }]
-            );
-          }
-        });
-      } catch (e) {}
+      screenshotSubRef.current = addScreenshotListenerSafe(() => {
+        if (isSubscribed) {
+          Alert.alert(
+            "Security Policy Notice 🔒",
+            "Capturing or taking screenshots of study materials and revision notes is strictly disabled by institutional security policy.",
+            [{ text: "I Understand" }]
+          );
+        }
+      });
     };
 
-    enableProtection();
+    void enableProtection();
 
     return () => {
       isSubscribed = false;
@@ -82,9 +85,7 @@ export const CoachingPDFViewerModal: React.FC<CoachingPDFViewerModalProps> = ({
         screenshotSubRef.current.remove();
         screenshotSubRef.current = null;
       }
-      try {
-        ScreenCapture.allowScreenCaptureAsync("coaching_pdf_reader");
-      } catch (e) {}
+      void allowScreenCaptureSafe("coaching_pdf_reader");
     };
   }, [visible]);
 
@@ -352,7 +353,11 @@ export const CoachingPDFViewerModal: React.FC<CoachingPDFViewerModalProps> = ({
                 onPress={() => {
                   setLoading(true);
                   setError(false);
-                  webViewRef.current?.reload();
+                  if (Platform.OS === "web") {
+                    setWebReloadKey((k) => k + 1);
+                  } else {
+                    webViewRef.current?.reload();
+                  }
                 }}
                 className="w-9 h-9 rounded-full bg-white/90 items-center justify-center border border-border-subtle shadow-xs"
                 activeOpacity={0.8}
@@ -365,27 +370,44 @@ export const CoachingPDFViewerModal: React.FC<CoachingPDFViewerModalProps> = ({
 
         {/* PDF WebView Viewer Container */}
         <View className="flex-1 relative bg-surface-primary">
-          <WebView
-            ref={webViewRef}
-            source={webViewSource}
-            originWhitelist={["*"]}
-            javaScriptEnabled
-            domStorageEnabled
-            scalesPageToFit
-            startInLoadingState={false}
-            onMessage={handleWebViewMessage}
-            onLoadStart={() => setLoading(true)}
-            onLoadEnd={() => {
-              if (Platform.OS === "ios") {
+          {Platform.OS === "web" ? (
+            <iframe
+              key={webReloadKey}
+              src={note.pdf_url}
+              title={note.title}
+              style={{ width: "100%", height: "100%", border: "none", backgroundColor: "#F7F9FB" }}
+              onLoad={() => {
                 setLoading(false);
-              }
-            }}
-            onError={() => {
-              setLoading(false);
-              setError(true);
-            }}
-            style={{ flex: 1, backgroundColor: "#F7F9FB" }}
-          />
+                setError(false);
+              }}
+              onError={() => {
+                setLoading(false);
+                setError(true);
+              }}
+            />
+          ) : (
+            <WebView
+              ref={webViewRef}
+              source={webViewSource}
+              originWhitelist={["*"]}
+              javaScriptEnabled
+              domStorageEnabled
+              scalesPageToFit
+              startInLoadingState={false}
+              onMessage={handleWebViewMessage}
+              onLoadStart={() => setLoading(true)}
+              onLoadEnd={() => {
+                if (Platform.OS === "ios") {
+                  setLoading(false);
+                }
+              }}
+              onError={() => {
+                setLoading(false);
+                setError(true);
+              }}
+              style={{ flex: 1, backgroundColor: "#F7F9FB" }}
+            />
+          )}
 
           {/* Unified Loading Experience in Relicus Styling */}
           {loading && (
@@ -448,7 +470,11 @@ export const CoachingPDFViewerModal: React.FC<CoachingPDFViewerModalProps> = ({
                   onPress={() => {
                     setLoading(true);
                     setError(false);
-                    webViewRef.current?.reload();
+                    if (Platform.OS === "web") {
+                      setWebReloadKey((k) => k + 1);
+                    } else {
+                      webViewRef.current?.reload();
+                    }
                   }}
                   className="flex-row items-center gap-2 bg-primary px-4 py-2.5 rounded-xl shadow-xs"
                 >

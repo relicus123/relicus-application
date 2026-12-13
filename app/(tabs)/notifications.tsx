@@ -34,7 +34,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Typography } from "../../components/Typography";
 import { Button } from "../../components/Button";
+import { BentoCardPressable } from "../../components/BentoCard";
+import { GlossyMeshBackdrop } from "../../components/GlossyMeshBackdrop";
 import { useNotificationsStore, AppNotification } from "../../store/notifications.store";
+import { Icon3D } from "../../components/Icon3D";
 
 // Helper to format ISO strings to relative time
 const formatTimeAgo = (dateString: string) => {
@@ -64,6 +67,7 @@ interface NotificationCategoryInfo {
   tagBg: string;
   tagColor: string;
   icon: any;
+  icon3dName: string;
   route: string;
   actionText: string;
 }
@@ -88,6 +92,7 @@ function getCategoryInfo(notification: AppNotification): NotificationCategoryInf
       tagBg: "#EDF5F8",
       tagColor: "#1C4966",
       icon: GraduationCap,
+      icon3dName: "graduation-cap",
       route: "/coaching/dashboard",
       actionText: "Open Coaching Hub",
     };
@@ -108,6 +113,7 @@ function getCategoryInfo(notification: AppNotification): NotificationCategoryInf
       tagBg: "#E8F4EE",
       tagColor: "#059669",
       icon: Sparkles,
+      icon3dName: "sparkles",
       route: "/(tabs)/skills",
       actionText: "Open Skill Academy",
     };
@@ -129,6 +135,7 @@ function getCategoryInfo(notification: AppNotification): NotificationCategoryInf
       tagBg: "#FFF7ED",
       tagColor: "#EA580C",
       icon: FileText,
+      icon3dName: "compass",
       route: "/(tabs)/knownext",
       actionText: "Explore Know Next",
     };
@@ -149,6 +156,7 @@ function getCategoryInfo(notification: AppNotification): NotificationCategoryInf
       tagBg: "#F5F3FF",
       tagColor: "#7C3AED",
       icon: MessageSquare,
+      icon3dName: "chat",
       route: "/coaching/dashboard",
       actionText: "Open Doubt Desk",
     };
@@ -167,6 +175,7 @@ function getCategoryInfo(notification: AppNotification): NotificationCategoryInf
       tagBg: "#FEF3C7",
       tagColor: "#D97706",
       icon: Megaphone,
+      icon3dName: "bell",
       route: "/coaching/dashboard",
       actionText: "View Announcement",
     };
@@ -181,6 +190,7 @@ function getCategoryInfo(notification: AppNotification): NotificationCategoryInf
     tagBg: "#EDF5F8",
     tagColor: "#1C4966",
     icon: Bell,
+    icon3dName: "bell",
     route: "/coaching/dashboard",
     actionText: "View Details",
   };
@@ -306,17 +316,18 @@ export default function NotificationsScreen() {
     : null;
 
   return (
-    <View className="flex-1 bg-[#F8FAFC]">
+    <View className="flex-1">
+      <GlossyMeshBackdrop tone="indigo" />
+
       {/* =================================================================== */}
-      {/* 1. TOP HEADER                                                       */}
+      {/* 1. FROSTED TOP HEADER                                               */}
       {/* =================================================================== */}
-      <View className="bg-white border-b border-[#E5EDF2] pb-3 pt-2">
+      <View className="bg-white/70 border-b border-white pb-3 pt-2">
         <SafeAreaView edges={["top"]}>
           <View className="px-4 pt-2 flex-row items-center justify-between">
-            {/* Left: Back Button + Title */}
             <View className="flex-row items-center gap-2.5 flex-1 mr-2">
               <TouchableOpacity
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 onPress={() => {
                   if (router.canGoBack()) {
                     router.back();
@@ -324,7 +335,7 @@ export default function NotificationsScreen() {
                     router.replace("/(tabs)/home");
                   }
                 }}
-                className="w-9 h-9 rounded-full bg-[#F1F5F9] items-center justify-center border border-[#E2E8F0] shrink-0"
+                className="w-10 h-10 rounded-full bg-white/95 items-center justify-center border border-white shadow-sm shrink-0"
                 accessibilityLabel="Go Back"
               >
                 <ArrowLeft size={18} color="#172F3D" strokeWidth={2.4} />
@@ -332,30 +343,42 @@ export default function NotificationsScreen() {
 
               <View className="flex-1">
                 <View className="flex-row items-center gap-1.5 flex-wrap">
-                  <Typography variant="heading" weight="bold" className="text-lg text-[#172F3D]">
+                  <Typography
+                    variant="heading"
+                    weight="bold"
+                    className="text-lg text-[#172F3D]"
+                  >
                     Notifications
                   </Typography>
                   {unreadCount > 0 && (
-                    <View className="bg-[#1C4966] px-2 py-0.5 rounded-full">
-                      <Text className="text-[10px] font-bold text-white">
-                        {unreadCount}
-                      </Text>
+                    <View style={{ borderRadius: 999, overflow: "hidden" }}>
+                      <LinearGradient
+                        colors={["#2B6A94", "#1C4966"]}
+                        style={{ paddingHorizontal: 8, paddingVertical: 2 }}
+                      >
+                        <Text className="text-[10px] font-bold text-white">
+                          {unreadCount}
+                        </Text>
+                      </LinearGradient>
                     </View>
                   )}
                 </View>
-                <Typography variant="caption" numberOfLines={1} className="text-[11px] text-[#71818B]">
+                <Typography
+                  variant="caption"
+                  numberOfLines={1}
+                  className="text-[11px] text-[#64748B]"
+                >
                   Stay updated with exams & alerts
                 </Typography>
               </View>
             </View>
 
-            {/* Right: Actions (Read All & Clear All) */}
-            <View className="flex-row items-center gap-1 shrink-0">
+            <View className="flex-row items-center gap-1.5 shrink-0">
               {unreadCount > 0 && (
                 <TouchableOpacity
-                  activeOpacity={0.75}
+                  activeOpacity={0.8}
                   onPress={markAllAsRead}
-                  className="flex-row items-center gap-1 px-2 py-1 rounded-lg bg-[#EDF5F8] border border-[#DCE5EA]"
+                  className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 border border-white shadow-xs"
                 >
                   <CheckCheck size={12} color="#1C4966" strokeWidth={2.4} />
                   <Text className="text-[11px] font-bold text-[#1C4966]">
@@ -366,9 +389,9 @@ export default function NotificationsScreen() {
 
               {notifications.length > 0 && (
                 <TouchableOpacity
-                  activeOpacity={0.75}
+                  activeOpacity={0.8}
                   onPress={handleClearAll}
-                  className="flex-row items-center gap-1 px-2 py-1 rounded-lg bg-[#FEE2E2]/70 border border-[#FECACA]"
+                  className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-full bg-red-50/95 border border-red-200/80 shadow-xs"
                   accessibilityLabel="Clear All Notifications"
                 >
                   <Trash2 size={12} color="#DC2626" strokeWidth={2.2} />
@@ -381,7 +404,7 @@ export default function NotificationsScreen() {
           </View>
 
           {/* =================================================================== */}
-          {/* 2. FILTER PILLS                                                     */}
+          {/* 2. GLOSSY FILTER PILLS                                              */}
           {/* =================================================================== */}
           <ScrollView
             horizontal
@@ -398,21 +421,31 @@ export default function NotificationsScreen() {
               return (
                 <TouchableOpacity
                   key={tab.key}
-                  activeOpacity={0.75}
+                  activeOpacity={0.8}
                   onPress={() => setActiveTab(tab.key as FilterTab)}
-                  className={`px-3.5 py-1.5 rounded-full border ${
-                    isActive
-                      ? "bg-[#1C4966] border-[#1C4966]"
-                      : "bg-white border-[#E2E8F0]"
-                  }`}
+                  className="rounded-full overflow-hidden border border-white shadow-xs"
                 >
-                  <Text
-                    className={`text-xs font-semibold ${
-                      isActive ? "text-white" : "text-[#5A6F7D]"
-                    }`}
-                  >
-                    {tab.label}
-                  </Text>
+                  {isActive ? (
+                    <LinearGradient
+                      colors={["#2B6A94", "#1C4966", "#102E42"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      className="px-4 py-2"
+                    >
+                      <Text className="text-xs font-bold text-white">
+                        {tab.label}
+                      </Text>
+                    </LinearGradient>
+                  ) : (
+                    <LinearGradient
+                      colors={["#FFFFFF", "#F1F6FF"]}
+                      className="px-4 py-2"
+                    >
+                      <Text className="text-xs font-semibold text-[#475569]">
+                        {tab.label}
+                      </Text>
+                    </LinearGradient>
+                  )}
                 </TouchableOpacity>
               );
             })}
@@ -440,7 +473,7 @@ export default function NotificationsScreen() {
               from={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ type: "spring", damping: 15 }}
-              className="w-44 h-44 rounded-3xl bg-white border border-[#E5EDF2] shadow-sm items-center justify-center p-2 mb-4 overflow-hidden"
+              className="w-44 h-44 rounded-3xl bg-white border border-white shadow-md items-center justify-center p-2 mb-4 overflow-hidden"
             >
               <Image
                 source={require("../../assets/illustrations/empty_notifications.jpg")}
@@ -448,17 +481,24 @@ export default function NotificationsScreen() {
                 resizeMode="contain"
               />
             </MotiView>
-            <Typography variant="heading" weight="bold" className="text-lg text-[#172F3D] mb-1">
+            <Typography
+              variant="heading"
+              weight="bold"
+              className="text-lg text-[#172F3D] mb-1"
+            >
               No notifications here
             </Typography>
-            <Typography variant="bodySecondary" className="text-sm text-[#71818B] text-center max-w-xs leading-5">
+            <Typography
+              variant="bodySecondary"
+              className="text-sm text-[#71818B] text-center max-w-xs leading-5"
+            >
               {activeTab === "unread"
                 ? "You've read all your notifications! Check back later for new updates."
                 : "When new exam roadmaps, doubt answers, or announcements are posted, they'll show up here."}
             </Typography>
           </View>
         ) : (
-          <View className="gap-3">
+          <View className="gap-3.5">
             {filteredNotifications.map((notification, index) => {
               const info = getCategoryInfo(notification);
               const IconComp = info.icon;
@@ -470,33 +510,28 @@ export default function NotificationsScreen() {
                   animate={{ opacity: 1, translateY: 0 }}
                   transition={{ delay: Math.min(index * 60, 300) }}
                 >
-                  <TouchableOpacity
-                    activeOpacity={0.85}
+                  <BentoCardPressable
+                    variant="glass"
+                    tone={notification.unread ? "cobalt" : "neutral"}
+                    padding="md"
+                    rounded="2xl"
                     onPress={() => handleCardPress(notification)}
-                    className={`bg-white rounded-2xl p-4 border shadow-sm ${
-                      notification.unread
-                        ? "border-[#1C4966]/20 bg-white"
-                        : "border-[#E5EDF2] bg-white/80"
-                    }`}
                   >
-                    {/* Header Row: Category Badge + Timestamp + Unread Dot */}
                     <View className="flex-row items-center justify-between mb-2.5">
                       <View className="flex-row items-center gap-2">
-                        {/* Icon Badge */}
                         <View
                           style={{
                             backgroundColor: info.badgeBg,
                             borderColor: info.badgeBorder,
                           }}
-                          className="w-8 h-8 rounded-lg items-center justify-center border"
+                          className="w-8 h-8 rounded-xl items-center justify-center border"
                         >
-                          <IconComp size={16} color={info.iconColor} strokeWidth={2.4} />
+                          <Icon3D name={info.icon3dName} size={22} />
                         </View>
 
-                        {/* Tag Pill */}
                         <View
                           style={{ backgroundColor: info.tagBg }}
-                          className="px-2 py-0.5 rounded-md"
+                          className="px-2.5 py-0.5 rounded-full"
                         >
                           <Text
                             style={{ color: info.tagColor }}
@@ -507,7 +542,6 @@ export default function NotificationsScreen() {
                         </View>
                       </View>
 
-                      {/* Timestamp, Unread Dot & Delete */}
                       <View className="flex-row items-center gap-2">
                         <View className="flex-row items-center gap-1">
                           <Clock size={11} color="#94A3B8" />
@@ -516,7 +550,7 @@ export default function NotificationsScreen() {
                           </Text>
                         </View>
                         {notification.unread && (
-                          <View className="w-2.5 h-2.5 rounded-full bg-[#1C4966]" />
+                          <View className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
                         )}
                         <TouchableOpacity
                           activeOpacity={0.6}
@@ -533,7 +567,6 @@ export default function NotificationsScreen() {
                       </View>
                     </View>
 
-                    {/* Title */}
                     <Typography
                       weight="bold"
                       className="text-[15px] text-[#172F3D] mb-1 leading-snug"
@@ -541,7 +574,6 @@ export default function NotificationsScreen() {
                       {notification.title}
                     </Typography>
 
-                    {/* Message Body */}
                     <Typography
                       variant="bodySecondary"
                       numberOfLines={3}
@@ -550,19 +582,22 @@ export default function NotificationsScreen() {
                       {notification.message}
                     </Typography>
 
-                    {/* Footer Row: Action Button / Redirection Link */}
-                    <View className="flex-row items-center justify-between pt-2 border-t border-[#F1F5F9]">
+                    <View className="flex-row items-center justify-between pt-2 border-t border-white/80">
                       <View className="flex-row items-center gap-1.5">
                         <Text className="text-xs font-bold text-[#1C4966]">
                           {info.actionText}
                         </Text>
-                        <ChevronRight size={14} color="#1C4966" strokeWidth={2.5} />
+                        <ChevronRight
+                          size={14}
+                          color="#1C4966"
+                          strokeWidth={2.5}
+                        />
                       </View>
                       <Text className="text-[11px] font-medium text-[#94A3B8]">
                         Tap to open
                       </Text>
                     </View>
-                  </TouchableOpacity>
+                  </BentoCardPressable>
                 </MotiView>
               );
             })}
@@ -580,8 +615,12 @@ export default function NotificationsScreen() {
         onRequestClose={() => setSelectedNotification(null)}
       >
         <View className="flex-1 bg-black/60 items-center justify-center px-6">
-          <View className="w-full max-w-[380px] bg-white rounded-3xl p-6 border border-[#E5EDF2] shadow-2xl">
-            {/* Modal Header */}
+          <View className="w-full max-w-[380px] rounded-[28px] p-6 border border-white shadow-2xl overflow-hidden bg-white">
+            <LinearGradient
+              colors={["#FFFFFF", "#F6F9FF", "#ECF3FF"]}
+              style={StyleSheet.absoluteFillObject}
+              pointerEvents="none"
+            />
             <View className="flex-row items-center justify-between mb-4">
               {selectedInfo && (
                 <View className="flex-row items-center gap-2.5">
@@ -592,11 +631,7 @@ export default function NotificationsScreen() {
                     }}
                     className="w-10 h-10 rounded-xl items-center justify-center border"
                   >
-                    <selectedInfo.icon
-                      size={20}
-                      color={selectedInfo.iconColor}
-                      strokeWidth={2.4}
-                    />
+                    <Icon3D name={selectedInfo.icon3dName} size={26} />
                   </View>
                   <View>
                     <Text
@@ -616,13 +651,12 @@ export default function NotificationsScreen() {
               <TouchableOpacity
                 onPress={() => setSelectedNotification(null)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                className="w-8 h-8 rounded-full bg-black/5 items-center justify-center"
+                className="w-8 h-8 rounded-full bg-white border border-slate-200 items-center justify-center"
               >
                 <X size={16} color="#71818B" strokeWidth={2.2} />
               </TouchableOpacity>
             </View>
 
-            {/* Modal Content */}
             <Typography
               variant="heading"
               weight="bold"
@@ -640,36 +674,36 @@ export default function NotificationsScreen() {
               </Typography>
             </ScrollView>
 
-            {/* Action Redirection Button */}
             <View className="gap-2.5">
               <Button
                 variant="primary"
+                tone="cobalt"
                 size="md"
                 onPress={handleModalAction}
-                className="w-full py-3.5"
+                className="w-full"
               >
-                <View className="flex-row items-center justify-center gap-2">
-                  <Typography weight="bold" color="white" className="text-sm">
-                    {selectedInfo?.actionText}
-                  </Typography>
-                  <ExternalLink size={15} color="#FFFFFF" strokeWidth={2.2} />
-                </View>
+                <Typography weight="bold" color="white" className="text-sm">
+                  {selectedInfo?.actionText}
+                </Typography>
+                <ExternalLink size={15} color="#FFFFFF" strokeWidth={2.2} />
               </Button>
 
-              <TouchableOpacity
+              <Button
+                variant="glass"
+                tone="danger"
+                size="sm"
                 onPress={() => {
                   if (selectedNotification) {
                     deleteNotification(selectedNotification.id);
                     setSelectedNotification(null);
                   }
                 }}
-                className="py-2 flex-row items-center justify-center gap-1.5"
               >
-                <Trash2 size={13} color="#EF4444" />
-                <Typography weight="semibold" className="text-xs text-red-500">
+                <Trash2 size={13} color="#DC2626" />
+                <Typography weight="semibold" className="text-xs text-red-600">
                   Delete Notification
                 </Typography>
-              </TouchableOpacity>
+              </Button>
 
               <TouchableOpacity
                 onPress={() => setSelectedNotification(null)}

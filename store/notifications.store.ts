@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "../lib/supabase";
+import { sendSystemNotification } from "../lib/notificationService";
 
 import { useAuthStore } from "./auth.store";
 
@@ -38,18 +39,27 @@ export const useNotificationsStore = create<NotificationsState>()(
       isLoading: false,
       clearedAt: null,
       deletedIds: [],
-      addNotification: (notif) =>
-        set((state) => {
-          const newNotif: AppNotification = {
-            ...notif,
-            id: `notif-${Math.random().toString(36).substr(2, 9)}`,
-            timestamp: new Date().toISOString(),
-            unread: true,
-          };
-          return {
-            notifications: [newNotif, ...state.notifications],
-          };
-        }),
+      addNotification: (notif) => {
+        const id = `notif-${Math.random().toString(36).substr(2, 9)}`;
+        const newNotif: AppNotification = {
+          ...notif,
+          id,
+          timestamp: new Date().toISOString(),
+          unread: true,
+        };
+
+        // Fire status bar system notification
+        sendSystemNotification({
+          id,
+          title: newNotif.title,
+          body: newNotif.message,
+          data: { examId: newNotif.examId, testId: newNotif.testId },
+        });
+
+        set((state) => ({
+          notifications: [newNotif, ...state.notifications],
+        }));
+      },
       markAsRead: (id) =>
         set((state) => ({
           notifications: state.notifications.map((n) =>
@@ -170,6 +180,18 @@ export const useNotificationsStore = create<NotificationsState>()(
 
           // Sort descending by date
           liveItems.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+          // Trigger native status bar notification for newly fetched unread notifications
+          liveItems.forEach((item) => {
+            if (item.unread && !readStatusMap.has(item.id)) {
+              sendSystemNotification({
+                id: item.id,
+                title: item.title,
+                body: item.message,
+                data: { examId: item.examId, testId: item.testId },
+              });
+            }
+          });
 
           // Reconcile: Purge stale/deleted server notifications from local state
           // Keep only local custom notifications and the current active server items

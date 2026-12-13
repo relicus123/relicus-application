@@ -19,11 +19,15 @@ import {
 } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as ScreenCapture from "expo-screen-capture";
+import {
+  useSafePreventScreenCapture,
+  addScreenshotListenerSafe,
+} from "../../lib/screenCapture";
 
 import { Typography } from "../../components/Typography";
 import { BentoCard } from "../../components/BentoCard";
 import { Button } from "../../components/Button";
+import { GlossyMeshBackdrop } from "../../components/GlossyMeshBackdrop";
 import { supabase } from "../../lib/supabase";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -50,22 +54,19 @@ export default function ChapterPracticeScreen() {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [revealedAnswers, setRevealedAnswers] = useState<Record<string, boolean>>({});
 
-  // Strict anti-screenshot and screen recording protection across Dedicated Practice Page
-  ScreenCapture.usePreventScreenCapture("coaching_practice_page");
+  // Strict anti-screenshot and screen recording protection across Dedicated Practice Page (native only)
+  useSafePreventScreenCapture("coaching_practice_page");
 
   useEffect(() => {
-    let sub: any = null;
-    try {
-      sub = ScreenCapture.addScreenshotListener(() => {
-        Alert.alert(
-          "Security Policy Notice 🔒",
-          "Screenshots and screen recordings are strictly disabled to protect learning materials.",
-          [{ text: "I Understand" }]
-        );
-      });
-    } catch (_) {}
+    const sub = addScreenshotListenerSafe(() => {
+      Alert.alert(
+        "Security Policy Notice 🔒",
+        "Screenshots and screen recordings are strictly disabled to protect learning materials.",
+        [{ text: "I Understand" }]
+      );
+    });
     return () => {
-      if (sub) sub.remove();
+      sub?.remove();
     };
   }, []);
 
@@ -164,19 +165,16 @@ export default function ChapterPracticeScreen() {
   };
 
   return (
-    <View className="flex-1 bg-surface-primary">
-      {/* Header Banner */}
-      <LinearGradient
-        colors={["#FFFFFF", "#EDF5F8", "#E1EFF5"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        className="px-6 pb-4 pt-3 rounded-b-[28px] shadow-xs"
-      >
+    <View className="flex-1">
+      <GlossyMeshBackdrop tone="cobalt" />
+
+      {/* Frosted Header Banner */}
+      <View className="px-6 pb-4 pt-3 bg-white/65 border-b border-white shadow-xs">
         <SafeAreaView edges={["top"]}>
           <View className="flex-row items-center gap-3 mb-2">
             <TouchableOpacity
               onPress={() => router.back()}
-              className="w-10 h-10 rounded-full bg-white/90 items-center justify-center border border-border-subtle shadow-xs"
+              className="w-10 h-10 rounded-full bg-white/95 items-center justify-center border border-white shadow-sm"
               activeOpacity={0.8}
             >
               <ArrowLeft color="#1C4966" size={20} />
@@ -185,13 +183,13 @@ export default function ChapterPracticeScreen() {
             <View className="flex-1">
               <View className="flex-row items-center gap-2 mb-0.5">
                 {examType && (
-                  <View className="bg-primary/10 px-2 py-0.5 rounded-md border border-primary/15">
+                  <View className="bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200/70">
                     <Typography variant="caption" weight="bold" color="primary" className="text-[11px]">
                       {examType}
                     </Typography>
                   </View>
                 )}
-                <View className="bg-white/80 px-2 py-0.5 rounded-md border border-border-subtle">
+                <View className="bg-white/95 px-2.5 py-0.5 rounded-full border border-white shadow-2xs">
                   <Typography variant="caption" weight="bold" className="text-indigo-700 text-[10px]">
                     Practice & PYQs
                   </Typography>
@@ -203,9 +201,9 @@ export default function ChapterPracticeScreen() {
             </View>
           </View>
 
-          {/* Progress / Stat Ribbon */}
+          {/* Glossy Progress / Stat Ribbon */}
           {questions.length > 0 && (
-            <View className="flex-row items-center justify-between bg-white/90 px-3.5 py-2 rounded-xl border border-border-subtle/80 mt-1">
+            <View className="flex-row items-center justify-between bg-white/95 px-4 py-2.5 rounded-full border border-white shadow-xs mt-1">
               <View className="flex-row items-center gap-2">
                 <Award size={15} color="#1C4966" />
                 <Typography variant="caption" color="secondary" className="text-xs">
@@ -217,9 +215,9 @@ export default function ChapterPracticeScreen() {
                   {correctCount} Correct
                 </Typography>
                 {attemptedCount > 0 && (
-                  <TouchableOpacity onPress={handleResetAll} className="flex-row items-center gap-1">
-                    <RotateCcw size={11} color="#64748B" />
-                    <Typography variant="caption" className="text-secondary text-[11px]">
+                  <TouchableOpacity onPress={handleResetAll} className="flex-row items-center gap-1 bg-slate-100 px-2.5 py-1 rounded-full">
+                    <RotateCcw size={11} color="#475569" />
+                    <Typography variant="caption" className="text-secondary text-[11px] font-semibold">
                       Reset
                     </Typography>
                   </TouchableOpacity>
@@ -228,7 +226,7 @@ export default function ChapterPracticeScreen() {
             </View>
           )}
         </SafeAreaView>
-      </LinearGradient>
+      </View>
 
       {/* Main Content */}
       {loading ? (
@@ -240,7 +238,7 @@ export default function ChapterPracticeScreen() {
         </View>
       ) : questions.length === 0 ? (
         <View className="flex-1 justify-center items-center px-6">
-          <View className="w-16 h-16 rounded-2xl bg-primary/10 items-center justify-center mb-4">
+          <View className="w-16 h-16 rounded-2xl bg-white border border-white shadow-sm items-center justify-center mb-4">
             <HelpCircle size={32} color="#1C4966" />
           </View>
           <Typography variant="heading" weight="bold" color="primary" className="mb-2 text-center text-base">
@@ -249,7 +247,7 @@ export default function ChapterPracticeScreen() {
           <Typography color="secondary" className="text-center mb-6 text-xs leading-relaxed max-w-[260px]">
             No previous year questions or chapter practice sets have been added for this chapter yet.
           </Typography>
-          <Button onPress={() => router.back()} variant="primary" size="sm">
+          <Button onPress={() => router.back()} variant="primary" tone="cobalt" size="md">
             Go Back
           </Button>
         </View>
@@ -258,7 +256,7 @@ export default function ChapterPracticeScreen() {
           contentContainerStyle={{ padding: 18, paddingBottom: 60 }}
           showsVerticalScrollIndicator={false}
         >
-          <View className="gap-3.5">
+          <View className="gap-4">
             {questions.map((q, qIdx) => {
               const qKey = String(q.id || qIdx);
               const selectedOpt = selectedAnswers[qKey];
@@ -273,9 +271,9 @@ export default function ChapterPracticeScreen() {
                   transition={{ type: "timing", duration: 250, delay: qIdx * 40 }}
                 >
                   <BentoCard
-                    variant="secondary"
+                    variant="glass"
+                    tone="cobalt"
                     padding="md"
-                    className="border border-border-subtle bg-white shadow-xs"
                   >
                     {/* Question Header */}
                     <View className="flex-row items-start gap-2 mb-3">

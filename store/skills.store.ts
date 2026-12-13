@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "../lib/supabase";
+import { sendSystemNotification } from "../lib/notificationService";
 import { useAuthStore } from "./auth.store";
+import { useNotificationsStore } from "./notifications.store";
 
 export interface Lesson {
   id: string;
@@ -102,6 +104,7 @@ export interface Doubt {
   status: "Resolved" | "Pending";
   submittedAt: string;
   responses: Array<{
+    id?: string;
     author: string;
     avatar: string;
     message: string;
@@ -193,18 +196,20 @@ interface SkillsState {
   isLoading: boolean;
   error: string | null;
   
-  fetchCourses: () => Promise<void>;
+  fetchCourses: (forceRefresh?: boolean) => Promise<void>;
   enrollInCourse: (courseId: string) => void;
   selectCourse: (courseId: string | null) => void;
   updateLessonProgress: (courseId: string, lessonId: string, progress: number, completed: boolean) => void;
   saveQuizProgress: (courseId: string, quizId: string, score: number, passed: boolean) => void;
   submitAssignment: (submission: Omit<AssignmentSubmission, "submittedAt">) => void;
-  fetchDoubts: () => Promise<void>;
+  fetchDoubts: (forceRefresh?: boolean) => Promise<void>;
   addDoubt: (doubt: Omit<Doubt, "id" | "submittedAt" | "responses">) => Promise<void>;
+  addDoubtResponse: (doubtId: string, message: string) => Promise<void>;
+  subscribeToDoubts: () => () => void;
   resolveDoubt: (doubtId: string) => void;
   toggleBookmark: (bookmark: Omit<Bookmark, "bookmarkedAt">) => void;
   generateCertificate: (courseId: string, recipientName: string) => void;
-  fetchCertificateRequests: () => Promise<void>;
+  fetchCertificateRequests: (forceRefresh?: boolean) => Promise<void>;
   requestCertificate: (courseId: string, courseTitle: string, recipientName: string) => Promise<void>;
   addLearningHours: (hours: number) => void;
   incrementStreak: () => void;
@@ -246,8 +251,14 @@ export const useSkillsStore = create<SkillsState>()(
       isLoading: true,
       error: null,
       
-      fetchCourses: async () => {
-        set({ isLoading: true, error: null });
+      fetchCourses: async (forceRefresh = false) => {
+        const { courses: existingCourses } = get();
+        if (existingCourses.length > 0 && !forceRefresh) {
+          set({ isLoading: false });
+          return;
+        }
+
+        set({ isLoading: existingCourses.length === 0, error: null });
         try {
           const { data, error } = await supabase
             .from("skills_courses")
@@ -363,7 +374,7 @@ export const useSkillsStore = create<SkillsState>()(
           };
         }),
 
-      fetchDoubts: async () => {
+      fetchDoubts: async (forceRefresh = false) => {
         const email = useAuthStore.getState().currentUser?.email;
         if (!email) return;
         try {
@@ -381,11 +392,12 @@ export const useSkillsStore = create<SkillsState>()(
             status: d.status,
             submittedAt: d.created_at,
             responses: (d.responses || []).map((r: any) => ({
+              id: r.id,
               author: r.author,
-              avatar: "👨‍🏫",
+              avatar: r.author?.includes("Admin") || r.author?.includes("Instructor") ? "👨‍🏫" : "🧑‍🎓",
               message: r.message,
               timestamp: r.created_at
-            }))
+            })).sort((a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
           }));
           
           set({ doubts: formattedDoubts });
@@ -407,7 +419,7 @@ export const useSkillsStore = create<SkillsState>()(
           if (error) throw error;
           
           // Refresh doubts
-          await get().fetchDoubts();
+          await get().fetchDoubts(true);
           
           get().addNotification({
             category: "Course Update",
@@ -417,6 +429,67 @@ export const useSkillsStore = create<SkillsState>()(
         } catch (error) {
           console.error("Error adding doubt", error);
         }
+      },
+
+      addDoubtResponse: async (doubtId, message) => {
+        const user = useAuthStore.getState().currentUser;
+        if (!user || !message.trim()) return;
+        try {
+          const { error } = await supabase.from("skills_doubt_responses").insert({
+            doubt_id: doubtId,
+            author: user.username || user.email?.split("@")[0] || "Student",
+            message: message.trim()
+          });
+          if (error) throw error;
+
+          // Attempt to update status to Pending so instructors see student's follow-up
+          try {
+            await supabase.from("skills_doubts").update({ status: "Pending" }).eq("id", doubtId);
+          } catch (_) {}
+
+          await get().fetchDoubts(true);
+        } catch (err: any) {
+          console.error("Error adding doubt response", err);
+          throw err;
+        }
+      },
+
+      subscribeToDoubts: () => {
+        const channelName = `student_doubts_${Date.now()}`;
+        const channel = supabase
+          .channel(channelName)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "skills_doubts" },
+            () => {
+              get().fetchDoubts(true);
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "skills_doubt_responses" },
+            (payload: any) => {
+              if (payload.eventType === "INSERT") {
+                const newResp = payload.new;
+                if (newResp) {
+                  const author = newResp.author || "";
+                  if (author.includes("Admin") || author.includes("Instructor") || author.includes("Faculty") || author.includes("Mentor")) {
+                    useNotificationsStore.getState().addNotification({
+                      type: "message",
+                      title: "💬 Instructor Replied to Your Doubt",
+                      message: `Instructor ${author}: "${(newResp.message || "").substring(0, 60)}..."`,
+                    });
+                  }
+                }
+              }
+              get().fetchDoubts(true);
+            }
+          )
+          .subscribe();
+
+        return () => {
+          supabase.removeChannel(channel);
+        };
       },
 
       resolveDoubt: (doubtId) =>
@@ -468,7 +541,10 @@ export const useSkillsStore = create<SkillsState>()(
         }
       },
 
-      fetchCertificateRequests: async () => {
+      fetchCertificateRequests: async (forceRefresh = false) => {
+        const { certificateRequests } = get();
+        if (certificateRequests.length > 0 && !forceRefresh) return;
+
         const email = useAuthStore.getState().currentUser?.email;
         if (!email) return;
         try {
@@ -548,14 +624,37 @@ export const useSkillsStore = create<SkillsState>()(
       incrementStreak: () => {
         const userId = useAuthStore.getState().currentUser?.id;
         if (!userId) return;
-        
-        const today = new Date().toDateString();
+
+        const today = new Date().toISOString().split("T")[0];
         const lastActive = get().lastActiveDate[userId];
-        
-        if (lastActive !== today) {
-          const currentStreak = get().streakCount[userId] || 0;
+        const currentStreak = get().streakCount[userId] || 0;
+
+        if (!lastActive) {
           set({
-            streakCount: { ...get().streakCount, [userId]: currentStreak + 1 },
+            streakCount: { ...get().streakCount, [userId]: 1 },
+            lastActiveDate: { ...get().lastActiveDate, [userId]: today },
+          });
+        } else if (lastActive !== today) {
+          try {
+            const lastDate = new Date(lastActive);
+            const todayDate = new Date(today);
+            const diffDays = Math.round(
+              (todayDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24)
+            );
+            const newStreak = diffDays === 1 ? currentStreak + 1 : 1;
+            set({
+              streakCount: { ...get().streakCount, [userId]: newStreak },
+              lastActiveDate: { ...get().lastActiveDate, [userId]: today },
+            });
+          } catch (_) {
+            set({
+              streakCount: { ...get().streakCount, [userId]: 1 },
+              lastActiveDate: { ...get().lastActiveDate, [userId]: today },
+            });
+          }
+        } else if (currentStreak === 0) {
+          set({
+            streakCount: { ...get().streakCount, [userId]: 1 },
             lastActiveDate: { ...get().lastActiveDate, [userId]: today },
           });
         }
@@ -563,18 +662,27 @@ export const useSkillsStore = create<SkillsState>()(
       setActiveLandingTab: (tab) => set({ activeLandingTab: tab }),
       setActiveDashboardTab: (tab) => set({ activeDashboardTab: tab }),
 
-      addNotification: (notif) =>
-        set((state) => {
-          const newNotif: SkillNotification = {
-            ...notif,
-            id: `notif-${Math.random().toString(36).substr(2, 9)}`,
-            timestamp: new Date().toISOString(),
-            isRead: false
-          };
-          return {
-            notifications: [newNotif, ...state.notifications]
-          };
-        }),
+      addNotification: (notif) => {
+        const id = `notif-${Math.random().toString(36).substr(2, 9)}`;
+        const newNotif: SkillNotification = {
+          ...notif,
+          id,
+          timestamp: new Date().toISOString(),
+          isRead: false
+        };
+
+        // Fire native status bar system notification
+        sendSystemNotification({
+          id,
+          title: newNotif.title,
+          body: newNotif.message,
+          data: { category: newNotif.category },
+        });
+
+        set((state) => ({
+          notifications: [newNotif, ...state.notifications]
+        }));
+      },
 
       markNotificationAsRead: (id) =>
         set((state) => ({

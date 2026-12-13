@@ -18,10 +18,20 @@ async function execRedisCommand(command: any[]): Promise<any> {
       body: JSON.stringify(command),
       signal: controller.signal,
     });
+
+    // Handle HTTP rate limiting (429), auth failures, or server errors gracefully
+    if (!res.ok) {
+      if (res.status === 429) {
+        console.warn("[Redis REST]: Rate limit exceeded (429). Falling back to direct database query.");
+      }
+      return null;
+    }
+
     const json = await res.json();
     return json?.result ?? null;
   } catch (err) {
-    console.warn("[Redis REST Error]:", err);
+    // Quiet warning for transient network timeouts / failures
+    console.warn("[Redis REST Notice]: Offline or request timed out, utilizing direct DB fallback.");
     return null;
   } finally {
     clearTimeout(timer);

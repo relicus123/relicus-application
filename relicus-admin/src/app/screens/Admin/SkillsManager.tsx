@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../../services/supabaseClient";
-import { Plus, Edit2, Trash2, BookOpen, Video, Check, AlertCircle, X, FileText, Brain, MessageCircle, Send } from "lucide-react";
+import { Plus, Edit2, Trash2, BookOpen, Video, Check, AlertCircle, X, FileText, Brain, MessageCircle, Send, Search, Filter, Clock, User, Mail, Phone, Shield, Tag, ChevronRight, RefreshCw, CheckCircle2, ExternalLink, Sparkles, CornerDownLeft, MessageSquare } from "lucide-react";
 import { ImageUpload } from "../../components/ImageUpload";
 
 // Sandbox courses removed as per production directive
@@ -18,6 +18,14 @@ export function SkillsManager() {
   const [certRequests, setCertRequests] = useState<any[]>([]);
   const [loadingCerts, setLoadingCerts] = useState(false);
   const [replyText, setReplyText] = useState<{ [key: string]: string }>({});
+
+  // Realtime Ticket Helpdesk state
+  const [selectedDoubtId, setSelectedDoubtId] = useState<string | null>(null);
+  const [doubtSearch, setDoubtSearch] = useState<string>("");
+  const [doubtFilter, setDoubtFilter] = useState<"all" | "Pending" | "In Progress" | "Resolved">("all");
+  const [doubtResponseInput, setDoubtResponseInput] = useState<string>("");
+  const [isRealtimeActive, setIsRealtimeActive] = useState<boolean>(true);
+  const [doubtStudentProfile, setDoubtStudentProfile] = useState<any | null>(null);
 
   // Form states
   const [courseForm, setCourseForm] = useState({
@@ -83,12 +91,37 @@ export function SkillsManager() {
   const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
   useEffect(() => {
     loadCourses();
-    loadDoubts();
+    loadDoubts(true);
     loadCertRequests();
+
+    // Supabase Realtime WebSocket channel for Doubt Desk
+    const channel = supabase
+      .channel("realtime_skills_doubts_admin")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "skills_doubts" },
+        () => {
+          loadDoubts(false);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "skills_doubt_responses" },
+        () => {
+          loadDoubts(false);
+        }
+      )
+      .subscribe((status) => {
+        setIsRealtimeActive(status === "SUBSCRIBED");
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
-  const loadDoubts = async () => {
-    setLoadingDoubts(true);
+  const loadDoubts = async (showSpinner = true) => {
+    if (showSpinner) setLoadingDoubts(true);
     try {
       const { data, error: fetchErr } = await supabase
         .from("skills_doubts")
@@ -96,33 +129,90 @@ export function SkillsManager() {
         .order("created_at", { ascending: false });
       if (fetchErr) throw fetchErr;
       setDoubts(data || []);
+      if (!selectedDoubtId && data && data.length > 0) {
+        setSelectedDoubtId(data[0].id);
+      }
     } catch (err: any) {
       console.error("Failed to fetch doubts", err);
     } finally {
-      setLoadingDoubts(false);
+      if (showSpinner) setLoadingDoubts(false);
     }
   };
 
-  const handleReplyDoubt = async (doubtId: string) => {
-    const text = replyText[doubtId];
-    if (!text?.trim()) return;
+  const selectedTicket = doubts.find((d) => d.id === selectedDoubtId) || doubts[0] || null;
+
+  useEffect(() => {
+    if (selectedTicket?.user_email) {
+      fetchStudentProfile(selectedTicket.user_email);
+    }
+  }, [selectedTicket?.id, selectedTicket?.user_email]);
+
+  const fetchStudentProfile = async (email: string) => {
+    try {
+      const { data } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("email", email)
+        .maybeSingle();
+      setDoubtStudentProfile(data || null);
+    } catch {
+      setDoubtStudentProfile(null);
+    }
+  };
+
+  const handleSendResponse = async (doubtId: string, markStatus?: string) => {
+    const text = doubtResponseInput.trim() || replyText[doubtId]?.trim();
+    if (!text) return;
 
     try {
       const { error: replyErr } = await supabase.from("skills_doubt_responses").insert({
         doubt_id: doubtId,
         author: "Admin/Instructor",
-        message: text.trim()
+        message: text
       });
       if (replyErr) throw replyErr;
 
-      const { error: updErr } = await supabase.from("skills_doubts").update({ status: "Resolved" }).eq("id", doubtId);
+      const targetStatus = markStatus || "Resolved";
+      const { error: updErr } = await supabase.from("skills_doubts").update({
+        status: targetStatus
+      }).eq("id", doubtId);
       if (updErr) throw updErr;
 
+      setDoubtResponseInput("");
       setReplyText(prev => ({ ...prev, [doubtId]: "" }));
-      await loadDoubts();
-      setSuccess("Reply sent and doubt marked resolved.");
+      await loadDoubts(false);
     } catch (err: any) {
-      setError("Failed to reply: " + err.message);
+      setError("Failed to send response: " + err.message);
+    }
+  };
+
+  const handleStatusChange = async (doubtId: string, newStatus: string) => {
+    try {
+      const { error: updErr } = await supabase
+        .from("skills_doubts")
+        .update({ status: newStatus })
+        .eq("id", doubtId);
+      if (updErr) throw updErr;
+      await loadDoubts(false);
+      setSuccess(`Ticket status updated to ${newStatus}.`);
+    } catch (err: any) {
+      setError("Failed to update status: " + err.message);
+    }
+  };
+
+  const handleDeleteDoubt = async (doubtId: string) => {
+    if (!window.confirm("Are you sure you want to delete this doubt ticket?")) return;
+    try {
+      await supabase.from("skills_doubt_responses").delete().eq("doubt_id", doubtId);
+      const { error: delErr } = await supabase.from("skills_doubts").delete().eq("id", doubtId);
+      if (delErr) throw delErr;
+      if (selectedDoubtId === doubtId) {
+        setSelectedDoubtId(null);
+      }
+      await loadDoubts(false);
+      setSuccess("Doubt ticket deleted.");
+    } catch (err: any) {
+      setError("Failed to delete doubt ticket: " + err.message);
     }
   };
 
@@ -1421,59 +1511,361 @@ export function SkillsManager() {
         </div>
         </div>
       ) : activeTab === "doubts" ? (
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 min-h-[400px]">
-          <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
-            <MessageCircle className="h-5 w-5 text-indigo-500" /> Doubt Desk
-          </h3>
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 min-h-[600px] flex flex-col">
+          {/* Header Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <div className="flex items-center gap-3">
+                <h3 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                  <MessageSquare className="h-6 w-6 text-indigo-500" /> Live Doubt Desk Console
+                </h3>
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${isRealtimeActive ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400" : "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400"}`}>
+                  <span className={`h-2 w-2 rounded-full ${isRealtimeActive ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+                  {isRealtimeActive ? "Realtime WebSocket Live" : "Connecting..."}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Manage student queries, respond live, and track ticket status in real-time.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => loadDoubts(true)}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 transition"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingDoubts ? "animate-spin" : ""}`} /> Refresh
+              </button>
+            </div>
+          </div>
+
+          {/* Filter Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3 border-b border-slate-100 dark:border-slate-800/80 mb-4">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+              {(["all", "Pending", "Resolved"] as const).map((filter) => {
+                const count = filter === "all"
+                  ? doubts.length
+                  : doubts.filter((d) => d.status === filter).length;
+                return (
+                  <button
+                    key={filter}
+                    onClick={() => setDoubtFilter(filter)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
+                      doubtFilter === filter
+                        ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400 font-bold"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <span>{filter === "all" ? "All Tickets" : filter}</span>
+                    <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-slate-200 dark:bg-slate-700 font-bold">
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative flex-1 max-w-xs">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search by student email, course, or query..."
+                value={doubtSearch}
+                onChange={(e) => setDoubtSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          </div>
+
+          {/* 3-Column Workspace */}
           {loadingDoubts ? (
-            <p className="text-sm text-slate-400">Loading doubts...</p>
+            <div className="flex-1 flex items-center justify-center p-12 text-slate-400 text-sm">
+              <RefreshCw className="h-6 w-6 animate-spin mr-2 text-indigo-500" /> Loading student tickets...
+            </div>
           ) : doubts.length === 0 ? (
-            <p className="text-sm text-slate-400">No doubts found. Your students are doing great!</p>
+            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-slate-400">
+              <MessageSquare className="h-12 w-12 text-slate-300 dark:text-slate-700 mb-3" />
+              <p className="text-base font-bold text-slate-700 dark:text-slate-200">No student doubts found</p>
+              <p className="text-xs text-slate-400 mt-1">Your students have no pending queries at this time.</p>
+            </div>
           ) : (
-            <div className="space-y-4">
-              {doubts.map((doubt) => (
-                <div key={doubt.id} className="border border-slate-200 dark:border-slate-800 rounded-2xl p-4 bg-slate-50/50 dark:bg-slate-800/40">
-                  <div className="flex items-start justify-between">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
+              {/* Left Column: Ticket Queue (4 cols) */}
+              <div className="lg:col-span-4 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 bg-slate-50/50 dark:bg-slate-800/30 flex flex-col max-h-[550px] overflow-y-auto space-y-2">
+                {doubts
+                  .filter((d) => {
+                    if (doubtFilter !== "all" && d.status !== doubtFilter) return false;
+                    if (doubtSearch.trim()) {
+                      const q = doubtSearch.toLowerCase();
+                      const email = (d.user_email || "").toLowerCase();
+                      const quest = (d.question || "").toLowerCase();
+                      const cid = (d.course_id || "").toLowerCase();
+                      return email.includes(q) || quest.includes(q) || cid.includes(q);
+                    }
+                    return true;
+                  })
+                  .map((doubt) => {
+                    const isSelected = selectedTicket?.id === doubt.id;
+                    const respCount = doubt.responses?.length || 0;
+                    return (
+                      <div
+                        key={doubt.id}
+                        onClick={() => setSelectedDoubtId(doubt.id)}
+                        className={`p-3.5 rounded-xl border transition cursor-pointer ${
+                          isSelected
+                            ? "bg-indigo-50/80 border-indigo-300 dark:bg-indigo-950/40 dark:border-indigo-600/50 shadow-xs"
+                            : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              doubt.status === "Resolved"
+                                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400"
+                                : doubt.status === "In Progress"
+                                ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400"
+                                : "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400"
+                            }`}
+                          >
+                            {doubt.status || "Pending"}
+                          </span>
+                          <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                            <Clock className="h-3 w-3" />
+                            {new Date(doubt.created_at).toLocaleDateString([], { month: "short", day: "numeric" })}
+                          </span>
+                        </div>
+
+                        <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                          {doubt.user_email}
+                        </h4>
+                        <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 mt-1 leading-relaxed">
+                          {doubt.question}
+                        </p>
+
+                        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400">
+                          <span className="truncate max-w-[150px] font-medium text-slate-500 dark:text-slate-400">
+                            Course: {doubt.course_id || "General"}
+                          </span>
+                          <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-bold">
+                            <MessageSquare className="h-3 w-3" /> {respCount} {respCount === 1 ? "reply" : "replies"}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+
+              {/* Center Column: Live Conversation Thread (5 cols) */}
+              {selectedTicket ? (
+                <div className="lg:col-span-5 border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 flex flex-col max-h-[550px] shadow-xs">
+                  {/* Thread Header */}
+                  <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 rounded-t-2xl">
                     <div>
-                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold mb-2 ${doubt.status === 'Resolved' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400'}`}>
-                        {doubt.status}
-                      </span>
-                      <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">{doubt.user_email} asked:</h4>
-                      <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{doubt.question}</p>
-                      <p className="text-[10px] text-slate-400 mt-1">{new Date(doubt.created_at).toLocaleString()}</p>
+                      <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <User className="h-3.5 w-3.5 text-indigo-500" /> {selectedTicket.user_email}
+                      </h4>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        Submitted on {new Date(selectedTicket.created_at).toLocaleString()}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={selectedTicket.status || "Pending"}
+                        onChange={(e) => handleStatusChange(selectedTicket.id, e.target.value)}
+                        className="text-xs font-bold px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none"
+                      >
+                        <option value="Pending">Pending</option>
+                        <option value="Resolved">Resolved</option>
+                      </select>
+
+                      <button
+                        onClick={() => handleDeleteDoubt(selectedTicket.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
+                        title="Delete Ticket"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
-                  
-                  {doubt.responses && doubt.responses.length > 0 && (
-                    <div className="mt-4 pl-4 border-l-2 border-indigo-100 dark:border-indigo-500/30 space-y-3">
-                      {doubt.responses.map((resp: any) => (
-                        <div key={resp.id}>
-                          <h5 className="text-xs font-bold text-indigo-600 dark:text-indigo-400">{resp.author} replied:</h5>
-                          <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">{resp.message}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
 
-                  {doubt.status !== 'Resolved' && (
-                    <div className="mt-4 flex items-center gap-2">
-                      <input 
-                        type="text" 
-                        placeholder="Type your response..." 
-                        value={replyText[doubt.id] || ""}
-                        onChange={(e) => setReplyText({ ...replyText, [doubt.id]: e.target.value })}
-                        className="flex-1 rounded-xl border border-slate-200 bg-white p-2.5 text-sm dark:border-slate-800 dark:bg-slate-900"
+                  {/* Messages Area */}
+                  <div className="flex-1 p-4 overflow-y-auto space-y-3.5">
+                    {/* Student Initial Question Card */}
+                    <div className="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
+                          <User className="h-3.5 w-3.5 text-slate-500" /> Student Question
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {new Date(selectedTicket.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
+                        {selectedTicket.question}
+                      </p>
+                    </div>
+
+                    {/* Thread History */}
+                    {selectedTicket.responses && selectedTicket.responses.length > 0 ? (
+                      selectedTicket.responses.map((resp: any) => {
+                        const isAdminResp = resp.author?.includes("Admin") || resp.author?.includes("Instructor");
+                        return (
+                          <div
+                            key={resp.id}
+                            className={`flex flex-col ${isAdminResp ? "items-end" : "items-start"}`}
+                          >
+                            <div
+                              className={`p-3.5 rounded-2xl max-w-[85%] text-xs leading-relaxed shadow-xs ${
+                                isAdminResp
+                                  ? "bg-indigo-600 text-white rounded-br-none"
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-none border border-slate-200 dark:border-slate-700"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-3 mb-1 opacity-90 text-[10px]">
+                                <span className="font-bold flex items-center gap-1">
+                                  {isAdminResp ? <Sparkles className="h-3 w-3" /> : <User className="h-3 w-3" />}
+                                  {resp.author || "User"}
+                                </span>
+                                <span>{new Date(resp.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                              </div>
+                              <p className="whitespace-pre-wrap">{resp.message}</p>
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <p className="text-center text-xs text-slate-400 py-4 italic">
+                        No responses sent yet. Reply below to start the thread.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Reply Input Composer Box */}
+                  <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 rounded-b-2xl">
+                    {/* Quick Preset Pills */}
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      <button
+                        onClick={() =>
+                          setDoubtResponseInput(
+                            "Hi there! Thank you for reaching out. Let's solve this step by step: "
+                          )
+                        }
+                        className="px-2 py-0.5 rounded-full text-[10px] bg-indigo-50 text-indigo-600 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800 hover:bg-indigo-100 transition font-medium"
+                      >
+                        + Intro Greeting
+                      </button>
+                      <button
+                        onClick={() =>
+                          setDoubtResponseInput(
+                            "Please review the video lesson notes and example code in the module curriculum."
+                          )
+                        }
+                        className="px-2 py-0.5 rounded-full text-[10px] bg-indigo-50 text-indigo-600 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800 hover:bg-indigo-100 transition font-medium"
+                      >
+                        + Check Module Notes
+                      </button>
+                      <button
+                        onClick={() => {
+                          setDoubtResponseInput(
+                            "Hope this clarifies your question! Marking this query resolved."
+                          );
+                        }}
+                        className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 transition font-medium"
+                      >
+                        + Mark Resolved
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <textarea
+                        rows={2}
+                        placeholder="Type your response to student..."
+                        value={doubtResponseInput}
+                        onChange={(e) => setDoubtResponseInput(e.target.value)}
+                        className="flex-1 rounded-xl border border-slate-200 bg-white p-2.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
                       />
-                      <button 
-                        onClick={() => handleReplyDoubt(doubt.id)}
-                        className="flex items-center gap-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-600 transition"
+                      <button
+                        onClick={() => handleSendResponse(selectedTicket.id)}
+                        className="flex items-center justify-center gap-1 rounded-xl bg-indigo-600 px-4 py-3 text-xs font-bold text-white hover:bg-indigo-700 transition shadow-xs h-full"
                       >
                         <Send className="h-4 w-4" /> Send
                       </button>
                     </div>
-                  )}
+                  </div>
                 </div>
-              ))}
+              ) : (
+                <div className="lg:col-span-5 border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 flex flex-col items-center justify-center p-8 text-center text-slate-400">
+                  <MessageSquare className="h-10 w-10 text-slate-300 dark:text-slate-700 mb-2" />
+                  <p className="text-xs font-semibold">Select a student query from the list to start live chat.</p>
+                </div>
+              )}
+
+              {/* Right Column: Student Metadata Sidebar (3 cols) */}
+              {selectedTicket ? (
+                <div className="lg:col-span-3 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 bg-white dark:bg-slate-900 flex flex-col space-y-4 max-h-[550px] shadow-xs">
+                  <div className="pb-3 border-b border-slate-100 dark:border-slate-800 text-center">
+                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 text-white flex items-center justify-center text-xl font-bold mx-auto mb-2 shadow-xs">
+                      {doubtStudentProfile?.username?.[0]?.toUpperCase() || selectedTicket.user_email?.[0]?.toUpperCase() || "S"}
+                    </div>
+                    <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                      {doubtStudentProfile?.username || selectedTicket.user_email?.split("@")[0] || "Student"}
+                    </h4>
+                    <span className="text-[10px] text-slate-400 truncate block mt-0.5">
+                      {selectedTicket.user_email}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3 text-xs">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                        Course Context
+                      </span>
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+                        <p className="font-bold text-indigo-600 dark:text-indigo-400 text-xs">
+                          {selectedTicket.course_id || "General Course"}
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          Skills Academy Module Query
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                        Student Info
+                      </span>
+                      <div className="space-y-2 text-slate-600 dark:text-slate-300">
+                        <div className="flex items-center gap-2">
+                          <Mail className="h-3.5 w-3.5 text-slate-400" />
+                          <span className="truncate text-[11px]">{selectedTicket.user_email}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Phone className="h-3.5 w-3.5 text-slate-400" />
+                          <span className="text-[11px]">{doubtStudentProfile?.phone || "No phone listed"}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Tag className="h-3.5 w-3.5 text-slate-400" />
+                          <span className="text-[11px] capitalize">{doubtStudentProfile?.role || "Student"}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <a
+                        href={`mailto:${selectedTicket.user_email}`}
+                        className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                      >
+                        <Mail className="h-3.5 w-3.5" /> Direct Email
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="lg:col-span-3 border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-4 text-center text-slate-400 text-xs flex items-center justify-center">
+                  Student details will appear here when a ticket is selected.
+                </div>
+              )}
             </div>
           )}
         </div>

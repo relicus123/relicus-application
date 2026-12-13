@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { TextInput, TextInputProps, View, ViewStyle } from "react-native";
+import { TextInput, TextInputProps, View, ViewStyle, StyleSheet } from "react-native";
 import { Typography } from "./Typography";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -36,36 +36,37 @@ export function Input({
   };
 
   const containerBorderClass = isFocused
-    ? "border-[#1C4966]"
+    ? "border-[#2563EB]"
     : error
     ? "border-[#C45151]"
-    : "border-[#DCE5EA]";
+    : "border-white";
 
   return (
     <View style={[{ marginBottom: 14 }, containerStyle]}>
       {label && (
         <Typography
           variant="bodySecondary"
-          weight="medium"
+          weight="semibold"
           color="secondary"
-          className="mb-1.5 ml-1 text-xs text-[#5A6F7D]"
+          className="mb-1.5 ml-1 text-xs text-[#475569]"
         >
           {label}
         </Typography>
       )}
 
       <View
+        style={styles.glossInputShell}
         className={twMerge(
           clsx(
-            "flex-row items-center bg-white border rounded-2xl px-4",
+            "flex-row items-center bg-white/95 border rounded-2xl px-4",
             containerBorderClass,
             className
           )
         )}
       >
         <TextInput
-          className="flex-1 py-3.5 text-base text-[#172F3D]"
-          placeholderTextColor="#9CA3AF"
+          className="flex-1 py-3.5 text-base text-[#0F172A]"
+          placeholderTextColor="#94A3B8"
           onFocus={handleFocus}
           onBlur={handleBlur}
           style={style}
@@ -86,3 +87,14 @@ export function Input({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  glossInputShell: {
+    borderWidth: 1.3,
+    shadowColor: "#1E3A8A",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+});

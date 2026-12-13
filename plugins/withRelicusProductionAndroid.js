@@ -117,11 +117,12 @@ class CrashlyticsPackage : ReactPackage {
  * without duplicate Gradle dependencies or duplicate native registrations.
  */
 function withRelicusProductionAndroid(config) {
-  // 1. Harden allowBackup in AndroidManifest.xml
+  // 1. Harden allowBackup and preserve React Native BackHandler on Android 16+ (targetSdk 36)
   config = withAndroidManifest(config, (cfg) => {
     const app = cfg.modResults.manifest?.application?.[0];
     if (app?.$) {
       app.$["android:allowBackup"] = "false";
+      app.$["android:enableOnBackInvokedCallback"] = "false";
     }
     return cfg;
   });

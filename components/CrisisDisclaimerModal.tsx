@@ -18,7 +18,9 @@ import {
   HeartHandshake,
   ShieldAlert,
 } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
+import { Button } from "./Button";
 
 interface CrisisDisclaimerModalProps {
   visible: boolean;
@@ -58,6 +60,11 @@ export function CrisisDisclaimerModal({
     >
       <View style={styles.backdrop}>
         <View style={styles.container}>
+          <LinearGradient
+            colors={["#FFFFFF", "#FFF8F8", "#FEF2F2"]}
+            style={StyleSheet.absoluteFillObject}
+            pointerEvents="none"
+          />
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerTitleRow}>
@@ -238,25 +245,29 @@ export function CrisisDisclaimerModal({
             </TouchableOpacity>
 
             {/* Global Directory Button */}
-            <TouchableOpacity
-              style={styles.globalBtn}
-              activeOpacity={0.85}
+            <Button
+              variant="primary"
+              tone="cobalt"
+              size="md"
               onPress={handleOpenDirectory}
+              className="w-full mt-3"
             >
-              <Globe color="#FFFFFF" size={18} />
+              <Globe color="#FFFFFF" size={16} />
               <Text style={styles.globalBtnText}>Find a Helpline Worldwide (130+ Countries)</Text>
-            </TouchableOpacity>
+            </Button>
           </ScrollView>
 
           {/* Footer Action */}
           <View style={styles.footer}>
-            <TouchableOpacity
-              style={styles.dismissBtn}
-              activeOpacity={0.8}
+            <Button
+              variant="glass"
+              tone="danger"
+              size="md"
               onPress={onClose}
+              className="w-full"
             >
-              <Text style={styles.dismissBtnText}>Close & Return</Text>
-            </TouchableOpacity>
+              Close & Return
+            </Button>
           </View>
         </View>
       </View>
@@ -278,13 +289,15 @@ const styles = StyleSheet.create({
     maxWidth: 440,
     maxHeight: "90%",
     backgroundColor: "#FFFFFF",
-    borderRadius: 28,
+    borderRadius: 30,
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.9)",
     overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
-    elevation: 12,
+    shadowColor: "#1E293B",
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.28,
+    shadowRadius: 28,
+    elevation: 14,
   },
   header: {
     flexDirection: "row",

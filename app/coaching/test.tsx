@@ -30,12 +30,16 @@ import {
 } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as ScreenCapture from "expo-screen-capture";
+import {
+  useSafePreventScreenCapture,
+  addScreenshotListenerSafe,
+} from "../../lib/screenCapture";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { Typography } from "../../components/Typography";
 import { BentoCard } from "../../components/BentoCard";
 import { Button } from "../../components/Button";
+import { GlossyMeshBackdrop } from "../../components/GlossyMeshBackdrop";
 import { supabase } from "../../lib/supabase";
 import { useCoachingStore } from "../../store/coaching.store";
 import { clsx } from "clsx";
@@ -110,22 +114,19 @@ export default function MockTest() {
   isSubmittedRef.current = isSubmitted;
   violationsRef.current = violations;
 
-  // Strict anti-screenshot and screen recording protection across Test Arena
-  ScreenCapture.usePreventScreenCapture("coaching_test_arena");
+  // Strict anti-screenshot and screen recording protection across Test Arena (native only)
+  useSafePreventScreenCapture("coaching_test_arena");
 
   useEffect(() => {
-    let sub: any = null;
-    try {
-      sub = ScreenCapture.addScreenshotListener(() => {
-        Alert.alert(
-          "Security Policy Notice 🔒",
-          "Screenshots and screen recordings are strictly disabled to protect exam integrity.",
-          [{ text: "I Understand" }]
-        );
-      });
-    } catch (_) {}
+    const sub = addScreenshotListenerSafe(() => {
+      Alert.alert(
+        "Security Policy Notice 🔒",
+        "Screenshots and screen recordings are strictly disabled to protect exam integrity.",
+        [{ text: "I Understand" }]
+      );
+    });
     return () => {
-      if (sub) sub.remove();
+      sub?.remove();
     };
   }, []);
 
@@ -667,13 +668,19 @@ export default function MockTest() {
           </View>
 
           {/* Action Buttons */}
-          <View className="gap-2.5">
+          <View className="gap-3">
             {!isOneTimeOnly && (
-              <Button onPress={handleRetake} variant="primary" className="w-full py-3 rounded-2xl">
+              <Button onPress={handleRetake} variant="primary" tone="cobalt" size="lg" className="w-full">
                 Retake Mock Test 🔄
               </Button>
             )}
-            <Button onPress={() => router.back()} variant={isOneTimeOnly ? "primary" : "secondary"} className="w-full py-3 rounded-2xl">
+            <Button
+              onPress={() => router.back()}
+              variant={isOneTimeOnly ? "primary" : "glass"}
+              tone="cobalt"
+              size="lg"
+              className="w-full"
+            >
               Return to Coaching Hub
             </Button>
           </View>
@@ -689,11 +696,18 @@ export default function MockTest() {
   const currentSelected = userAnswers[currentQuestion];
 
   return (
-    <View className="flex-1 bg-surface-primary">
+    <View className="flex-1">
+      <GlossyMeshBackdrop tone="cobalt" />
+
       {/* Pre-Exam Proctoring Modal Advisory */}
       <Modal visible={showProctorGuide} transparent animationType="fade">
         <View className="flex-1 bg-black/60 items-center justify-center p-6">
-          <View className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-xl border border-border-subtle">
+          <View className="bg-white rounded-[28px] p-6 w-full max-w-sm shadow-2xl border border-white overflow-hidden">
+            <LinearGradient
+              colors={["#FFFFFF", "#F6F9FF", "#ECF3FF"]}
+              style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+              pointerEvents="none"
+            />
             <View className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-200 items-center justify-center mx-auto mb-3">
               <Shield size={28} color="#4F46E5" />
             </View>
@@ -704,7 +718,7 @@ export default function MockTest() {
               Please review the exam guidelines carefully before beginning:
             </Typography>
 
-            <View className="gap-2.5 bg-surface-secondary/70 p-3.5 rounded-2xl border border-border-subtle mb-5">
+            <View className="gap-2.5 bg-white/85 p-3.5 rounded-2xl border border-blue-100 mb-5">
               <View className="flex-row items-start gap-2">
                 <Typography className="text-indigo-600 text-xs font-bold">1.</Typography>
                 <Typography variant="caption" className="text-slate-700 text-xs flex-1">
@@ -729,8 +743,10 @@ export default function MockTest() {
 
             <Button
               variant="primary"
+              tone="indigo"
+              size="lg"
               onPress={() => setShowProctorGuide(false)}
-              className="w-full py-3 rounded-xl"
+              className="w-full"
             >
               I Understand & Agree to Begin
             </Button>
@@ -738,13 +754,8 @@ export default function MockTest() {
         </View>
       </Modal>
 
-      {/* Test Top Bar */}
-      <LinearGradient
-        colors={["#FFFFFF", "#EDF5F8", "#E1EFF5"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        className="px-6 pb-4 pt-3 rounded-b-[36px] shadow-sm"
-      >
+      {/* Frosted Test Top Bar */}
+      <View className="px-6 pb-4 pt-3 bg-white/65 border-b border-white shadow-xs">
         <SafeAreaView edges={["top"]}>
           <View className="flex-row justify-between items-center mb-3">
             <TouchableOpacity
@@ -758,14 +769,14 @@ export default function MockTest() {
                   ]
                 );
               }}
-              className="w-9 h-9 rounded-full bg-white/90 items-center justify-center border border-border-subtle shadow-xs"
+              className="w-10 h-10 rounded-full bg-white/95 items-center justify-center border border-white shadow-sm"
             >
               <ArrowLeft color="#1C4966" size={18} />
             </TouchableOpacity>
 
             <View className="flex-row items-center gap-2">
               {isProctoredBool && (
-                <View className="flex-row items-center gap-1 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full">
+                <View className="flex-row items-center gap-1 bg-indigo-50/95 border border-indigo-200 px-3 py-1.5 rounded-full">
                   <Shield size={12} color="#4F46E5" />
                   <Typography variant="caption" weight="bold" className="text-indigo-700 text-[11px]">
                     Proctored {violations > 0 ? `(${violations}/3)` : ""}
@@ -773,7 +784,7 @@ export default function MockTest() {
                 </View>
               )}
 
-              <View className="flex-row items-center gap-1.5 bg-white/90 px-3 py-1 rounded-full border border-border-subtle shadow-xs">
+              <View className="flex-row items-center gap-1.5 bg-white/95 px-3.5 py-1.5 rounded-full border border-white shadow-xs">
                 <Clock color="#1C4966" size={14} />
                 <Typography variant="body" weight="bold" color="primary" className="text-xs">
                   {formatTime(timeRemaining)}
@@ -782,8 +793,8 @@ export default function MockTest() {
             </View>
           </View>
 
-          {/* Progress Card */}
-          <BentoCard variant="secondary" padding="md" className="border border-white/60 bg-white/60 shadow-xs">
+          {/* Glossy Progress Card */}
+          <BentoCard variant="glass" tone="cobalt" padding="md">
             <View className="flex-row justify-between items-center mb-1.5">
               <Typography variant="caption" weight="bold" color="secondary" className="uppercase tracking-wider text-[10px]">
                 Question {currentQuestion + 1} of {questions.length}
@@ -802,7 +813,7 @@ export default function MockTest() {
             </View>
           </BentoCard>
         </SafeAreaView>
-      </LinearGradient>
+      </View>
 
       {/* Question Content */}
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
@@ -873,14 +884,16 @@ export default function MockTest() {
         </MotiView>
       </ScrollView>
 
-      {/* Navigation Footer */}
-      <View className="bg-white border-t border-border-subtle px-5 py-3 pb-7 shadow-lg">
-        <View className="flex-row gap-2.5 mb-2.5">
+      {/* Glossy Navigation Footer */}
+      <View className="bg-white/95 border-t border-white px-5 py-3 pb-7 shadow-lg">
+        <View className="flex-row gap-2.5 mb-3">
           <Button
-            variant="secondary"
+            variant="glass"
+            tone="cobalt"
+            size="sm"
             onPress={handlePrevious}
             disabled={currentQuestion === 0}
-            className="flex-1 py-2.5 rounded-xl border border-border-subtle"
+            className="flex-1"
           >
             <ChevronLeft size={14} color="#1C4966" /> Previous
           </Button>
@@ -888,16 +901,20 @@ export default function MockTest() {
           {currentQuestion < questions.length - 1 ? (
             <Button
               variant="primary"
+              tone="cobalt"
+              size="sm"
               onPress={handleNext}
-              className="flex-1 py-2.5 rounded-xl"
+              className="flex-1"
             >
               Next <ChevronRight size={14} color="white" />
             </Button>
           ) : (
             <Button
               variant="primary"
+              tone="emerald"
+              size="sm"
               onPress={handleSubmitConfirm}
-              className="flex-1 py-2.5 rounded-xl bg-emerald-600"
+              className="flex-1"
             >
               Finish & Submit 🏁
             </Button>

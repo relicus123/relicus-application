@@ -12,6 +12,8 @@
     "lib/**/*.tsx",
     "store/**/*.ts",
     "store/**/*.tsx",
+    "types/**/*.ts",
+    "types/**/*.d.ts",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
     "nativewind-env.d.ts"

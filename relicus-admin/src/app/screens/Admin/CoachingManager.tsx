@@ -241,6 +241,21 @@ export function CoachingManager() {
     if (activeTab === "enrollments" && selectedExam?.id) {
       loadEnrollments(selectedExam.id);
     }
+
+    const channel = supabase
+      .channel("realtime_coaching_doubts_admin")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "coaching_doubts" },
+        () => {
+          loadCoachingDoubts();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [activeTab, selectedExam]);
 
   useEffect(() => {
@@ -738,8 +753,18 @@ export function CoachingManager() {
 
       if (updErr) throw updErr;
 
+      // Log notification for student
+      if (currentDoubt?.user_id) {
+        await supabase.from("coaching_notifications").insert({
+          target_user_id: currentDoubt.user_id,
+          title: "🎓 Faculty Mentor Replied to Your Doubt",
+          message: `Mentor Relicus Mentor: "${text.substring(0, 60)}..."`,
+          category: "doubt",
+          is_read: false,
+        }).catch(() => {});
+      }
+
       setDoubtReplyText((prev) => ({ ...prev, [doubtId]: "" }));
-      setSuccess("Reply sent and doubt marked as Resolved!");
       await loadCoachingDoubts();
     } catch (err: any) {
       setError("Failed to reply to doubt: " + err.message);

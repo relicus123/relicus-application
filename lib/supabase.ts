@@ -124,9 +124,15 @@ const fetchWithTimeout: typeof fetch = async (input, init) => {
     controller.abort();
   }, REQUEST_TIMEOUT_MS);
 
+  const mergedHeaders = new Headers(init?.headers);
+  if (!mergedHeaders.has('apikey')) {
+    mergedHeaders.set('apikey', supabaseAnonKey);
+  }
+
   try {
     return await fetch(input, {
       ...init,
+      headers: mergedHeaders,
       signal: controller.signal,
     });
   } catch (err: any) {
@@ -151,6 +157,13 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
   global: {
     fetch: fetchWithTimeout,
+    headers: {
+      'apikey': supabaseAnonKey,
+      'x-client-info': 'relicus-mobile-app@1.2.8',
+    },
+  },
+  db: {
+    schema: 'public',
   },
 });
 

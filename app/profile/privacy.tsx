@@ -7,7 +7,7 @@ import {
   Alert,
   Linking,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
   Shield,
@@ -19,10 +19,16 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuthStore } from "../../store/auth.store";
+import { GlossyMeshBackdrop } from "../../components/GlossyMeshBackdrop";
+import { BentoCard } from "../../components/BentoCard";
+import { Button } from "../../components/Button";
 
 export default function PrivacySecurityScreen() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"privacy" | "terms">("privacy");
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [activeTab, setActiveTab] = useState<"privacy" | "terms">(
+    params?.tab === "terms" ? "terms" : "privacy"
+  );
 
   const handleDeleteAccount = () => {
     Alert.alert(
@@ -54,80 +60,97 @@ export default function PrivacySecurityScreen() {
   };
 
   return (
-    <View className="flex-1 bg-[#F8FAFC]">
-      {/* Header Gradient */}
-      <LinearGradient
-        colors={["#FFFFFF", "#EDF5F8", "#E1EFF5"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        className="px-6 pb-6 pt-4 rounded-b-[32px]"
-      >
+    <View className="flex-1">
+      <GlossyMeshBackdrop tone="indigo" />
+
+      {/* Frosted Header */}
+      <View className="px-6 pb-5 pt-3 border-b border-white/80">
         <SafeAreaView edges={["top"]}>
-          <View className="flex-row items-center gap-4 mb-4 mt-2">
+          <View className="flex-row items-center gap-4 mb-4 mt-1">
             <TouchableOpacity
-              onPress={() => router.back()}
-              className="w-10 h-10 rounded-full bg-white/80 items-center justify-center border border-black/5 shadow-sm"
-              activeOpacity={0.7}
+              onPress={() => {
+                if (router.canGoBack()) {
+                  router.back();
+                } else {
+                  router.replace("/landing");
+                }
+              }}
+              className="w-10 h-10 rounded-full bg-white/90 items-center justify-center border border-white shadow-sm"
+              activeOpacity={0.75}
             >
-              <ArrowLeft color="#1C4966" size={22} />
+              <ArrowLeft color="#1C4966" size={20} />
             </TouchableOpacity>
             <View className="flex-1">
               <Text className="text-xl font-bold text-[#1C4966]">
                 Legal & Policies
               </Text>
-              <Text className="text-xs text-[#71818B]">
+              <Text className="text-xs text-[#64748B]">
                 Last updated: March 2026
               </Text>
             </View>
-            <View className="w-10 h-10 rounded-full bg-[#1C4966]/10 items-center justify-center">
+            <View className="w-10 h-10 rounded-full bg-white/90 items-center justify-center border border-white shadow-sm">
               <Shield color="#1C4966" size={20} />
             </View>
           </View>
 
-          {/* Tab Selector */}
-          <View className="flex-row bg-white/80 p-1 rounded-2xl border border-black/5">
+          {/* Glossy Tab Selector */}
+          <View className="flex-row bg-white/75 p-1.5 rounded-full border border-white shadow-sm">
             <TouchableOpacity
               onPress={() => setActiveTab("privacy")}
-              className={`flex-1 py-2.5 rounded-xl items-center flex-row justify-center gap-2 ${
-                activeTab === "privacy" ? "bg-[#1C4966] shadow-sm" : ""
-              }`}
-              activeOpacity={0.8}
+              className="flex-1 rounded-full overflow-hidden"
+              activeOpacity={0.85}
             >
-              <Shield
-                size={16}
-                color={activeTab === "privacy" ? "#FFFFFF" : "#71818B"}
-              />
-              <Text
-                className={`text-xs font-bold ${
-                  activeTab === "privacy" ? "text-white" : "text-[#71818B]"
-                }`}
-              >
-                Privacy Policy
-              </Text>
+              {activeTab === "privacy" ? (
+                <LinearGradient
+                  colors={["#2B6A94", "#1C4966", "#102E42"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  className="py-2.5 items-center flex-row justify-center gap-2"
+                >
+                  <Shield size={15} color="#FFFFFF" />
+                  <Text className="text-xs font-bold text-white">
+                    Privacy Policy
+                  </Text>
+                </LinearGradient>
+              ) : (
+                <View className="py-2.5 items-center flex-row justify-center gap-2">
+                  <Shield size={15} color="#64748B" />
+                  <Text className="text-xs font-bold text-[#64748B]">
+                    Privacy Policy
+                  </Text>
+                </View>
+              )}
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={() => setActiveTab("terms")}
-              className={`flex-1 py-2.5 rounded-xl items-center flex-row justify-center gap-2 ${
-                activeTab === "terms" ? "bg-[#1C4966] shadow-sm" : ""
-              }`}
-              activeOpacity={0.8}
+              className="flex-1 rounded-full overflow-hidden"
+              activeOpacity={0.85}
             >
-              <FileText
-                size={16}
-                color={activeTab === "terms" ? "#FFFFFF" : "#71818B"}
-              />
-              <Text
-                className={`text-xs font-bold ${
-                  activeTab === "terms" ? "text-white" : "text-[#71818B]"
-                }`}
-              >
-                Terms of Service
-              </Text>
+              {activeTab === "terms" ? (
+                <LinearGradient
+                  colors={["#2B6A94", "#1C4966", "#102E42"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  className="py-2.5 items-center flex-row justify-center gap-2"
+                >
+                  <FileText size={15} color="#FFFFFF" />
+                  <Text className="text-xs font-bold text-white">
+                    Terms of Service
+                  </Text>
+                </LinearGradient>
+              ) : (
+                <View className="py-2.5 items-center flex-row justify-center gap-2">
+                  <FileText size={15} color="#64748B" />
+                  <Text className="text-xs font-bold text-[#64748B]">
+                    Terms of Service
+                  </Text>
+                </View>
+              )}
             </TouchableOpacity>
           </View>
         </SafeAreaView>
-      </LinearGradient>
+      </View>
 
       {/* Content Scroll */}
       <ScrollView
@@ -137,12 +160,13 @@ export default function PrivacySecurityScreen() {
         {activeTab === "privacy" ? (
           <View className="gap-4">
             {/* Security Banner */}
-            <LinearGradient
-              colors={["#1C4966", "#2D688D"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              className="p-5 rounded-2xl shadow-sm"
-            >
+            <View style={{ borderRadius: 20, overflow: "hidden" }}>
+              <LinearGradient
+                colors={["#2B6A94", "#1C4966", "#102E42"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={{ padding: 20 }}
+              >
               <View className="flex-row items-center gap-3 mb-2">
                 <View className="w-10 h-10 rounded-xl bg-white/15 items-center justify-center">
                   <Shield color="#FFFFFF" size={22} />
@@ -159,7 +183,8 @@ export default function PrivacySecurityScreen() {
               <Text className="text-xs text-white/90 leading-5">
                 Relicus adheres to strict student confidentiality guidelines. We never sell, rent, or monetize personal student learning records or test data.
               </Text>
-            </LinearGradient>
+              </LinearGradient>
+            </View>
 
             {/* Section 1 */}
             <View className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm gap-2">
@@ -316,29 +341,25 @@ export default function PrivacySecurityScreen() {
         )}
 
         {/* Danger Zone */}
-        <View className="mt-6 pt-4 border-t border-slate-200">
-          <Text className="text-xs font-bold text-red-500 uppercase tracking-wider mb-2">
+        <View className="mt-6 pt-4 border-t border-white/80">
+          <Text className="text-xs font-bold text-red-600 uppercase tracking-wider mb-3">
             Danger Zone
           </Text>
-          <TouchableOpacity
+          <Button
+            variant="glass"
+            tone="danger"
+            size="lg"
             onPress={handleDeleteAccount}
-            className="bg-red-500/10 border border-red-500/20 p-4 rounded-2xl flex-row items-center justify-between"
-            activeOpacity={0.7}
+            className="w-full"
           >
-            <View className="flex-row items-center gap-3">
-              <View className="w-10 h-10 rounded-xl bg-red-500/15 items-center justify-center">
-                <Trash2 color="#DC2626" size={20} />
-              </View>
-              <View>
-                <Text className="text-sm font-bold text-red-600">
-                  Delete Account
-                </Text>
-                <Text className="text-xs text-red-500/80">
-                  Permanently erase your account and test history
-                </Text>
-              </View>
-            </View>
-          </TouchableOpacity>
+            <Trash2 color="#DC2626" size={18} />
+            <Text className="text-sm font-bold text-red-600">
+              Delete Account Permanently
+            </Text>
+          </Button>
+          <Text className="text-[11px] text-[#64748B] text-center mt-2">
+            Permanently erase your account and test history
+          </Text>
         </View>
       </ScrollView>
     </View>

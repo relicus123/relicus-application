@@ -12,6 +12,7 @@ import { handleIncomingAuthUrl } from "../lib/authHelper";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getOrCreateDeviceId, isCurrentDeviceActive, registerCurrentDevice } from "../lib/deviceService";
 import { GlobalDialogHost } from "../components/CustomDialog";
+import { requestNotificationPermissions } from "../lib/notificationService";
 import {
   installGlobalCrashlyticsHandlers,
   logCrashlyticsBreadcrumb,
@@ -52,47 +53,6 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 function RootNavigation() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const lastBackPressTime = React.useRef<number>(0);
-
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-
-    const onBackPress = () => {
-      // 1. Pop the LIFO navigation stack if possible
-      if (router.canGoBack()) {
-        router.back();
-        return true;
-      }
-
-      // 2. If we are on any page other than Home, navigate back to Home
-      const isHome = pathname === "/(tabs)/home" || pathname === "/" || pathname === "/home";
-      if (!isHome) {
-        router.replace("/(tabs)/home");
-        return true;
-      }
-
-      // 3. We are on Home and history is empty -> double back press required within 2 seconds
-      const now = Date.now();
-      if (now - lastBackPressTime.current < 2000) {
-        return false; // Second tap within 2s -> allow Android OS to exit
-      }
-
-      lastBackPressTime.current = now;
-      Alert.alert(
-        "Exit Relicus 🎓",
-        "Press back again to exit the application.",
-        [{ text: "OK" }],
-        { cancelable: true }
-      );
-      return true;
-    };
-
-    const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
-    return () => sub.remove();
-  }, [pathname, router]);
-
   return (
     <Stack
       screenOptions={{
@@ -101,19 +61,15 @@ function RootNavigation() {
         animation: "slide_from_right",
         contentStyle: { backgroundColor: "#fdf7ff" },
       }}
-    >
-      <Stack.Screen name="index" />
-      <Stack.Screen name="intro" />
-      <Stack.Screen name="landing" />
-      <Stack.Screen name="(tabs)" />
-    </Stack>
+    />
   );
 }
 
 export default function RootLayout() {
   useEffect(() => {
-    // 1. Initial hydration from local storage
+    // 1. Initial hydration from local storage & request notification permissions
     useAuthStore.getState().hydrate();
+    requestNotificationPermissions();
 
     // 2. Global listener for Supabase auth events
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {

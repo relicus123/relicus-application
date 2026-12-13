@@ -51,10 +51,14 @@ import { supabase } from "../../lib/supabase";
 import { Typography } from "../../components/Typography";
 import { BentoCard, BentoCardPressable } from "../../components/BentoCard";
 import { Button } from "../../components/Button";
+import { GlossyMeshBackdrop } from "../../components/GlossyMeshBackdrop";
 import { Skeleton, ChapterCardSkeleton, MockTestSkeleton } from "../../components/Skeleton";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import * as ScreenCapture from "expo-screen-capture";
+import {
+  useSafePreventScreenCapture,
+  addScreenshotListenerSafe,
+} from "../../lib/screenCapture";
 import { toTitleCase } from "../../constants/coaching/examFormatter";
 import { CoachingVideoPlayerModal } from "../../components/coaching/CoachingVideoPlayerModal";
 import { CoachingPDFViewerModal } from "../../components/coaching/CoachingPDFViewerModal";
@@ -125,10 +129,13 @@ export default function CoachingDashboard() {
     fetchChapters,
     doubts,
     addDoubt,
+    addCoachingDoubtResponse,
+    subscribeToCoachingDoubts,
     learningStreak,
     testAttempts,
     fetchCoachingData,
     notesByExam,
+    announcementsByExam,
     clearTestAttempts,
     hasAttemptedTest,
     getLatestTestAttempt,
@@ -190,6 +197,7 @@ export default function CoachingDashboard() {
     ? mockTestsByExam[examType]
     : (localDataset?.mockTests || []);
   const allExamNotes = notesByExam[examType] || [];
+  const announcements = announcementsByExam[examType] || [];
 
   const [selectedSubjectId, setSelectedSubjectId] = useState("");
   const [loading, setLoading] = useState(!exam && subjects.length === 0);
@@ -234,16 +242,6 @@ export default function CoachingDashboard() {
       if (isMounted) {
         setLoading(false);
       }
-      try {
-        const { data } = await supabase
-          .from("coaching_announcements")
-          .select("*")
-          .eq("exam_id", examType)
-          .order("created_at", { ascending: false });
-        if (isMounted && data) {
-          setAnnouncements(data);
-        }
-      } catch (_) {}
     }
     loadData();
     return () => {
@@ -251,24 +249,19 @@ export default function CoachingDashboard() {
     };
   }, [examType]);
 
-  // Realtime Subscriptions for live announcements and live stream updates
+  // Realtime Subscriptions for live announcements, live stream updates, and doubts
   useEffect(() => {
     let channel: any = null;
+    let unsubDoubts: any = null;
     try {
+      unsubDoubts = subscribeToCoachingDoubts();
       channel = supabase
         .channel(`coaching_live_${examType}`)
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'coaching_announcements', filter: `exam_id=eq.${examType}` },
           () => {
-            supabase
-              .from('coaching_announcements')
-              .select('*')
-              .eq('exam_id', examType)
-              .order('created_at', { ascending: false })
-              .then(({ data }) => {
-                if (data) setAnnouncements(data);
-              });
+            fetchExamDashboard(examType, true);
           }
         )
         .on(
@@ -285,8 +278,19 @@ export default function CoachingDashboard() {
       if (channel) {
         supabase.removeChannel(channel);
       }
+      if (typeof unsubDoubts === "function") {
+        unsubDoubts();
+      }
     };
-  }, [examType, fetchExamDashboard]);
+  }, [examType, fetchExamDashboard, subscribeToCoachingDoubts]);
+
+  useEffect(() => {
+    if (activeTab !== "doubt") return;
+    const interval = setInterval(() => {
+      fetchCoachingData();
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [activeTab, fetchCoachingData]);
 
   // Keep selectedSubjectId synchronized with valid subjects list
   useEffect(() => {
@@ -332,8 +336,8 @@ export default function CoachingDashboard() {
 
   const [activeTab, setActiveTab] = useState<"overview" | "chapters" | "live" | "tests" | "mega" | "doubt" | "analytics">("overview");
   const [doubtText, setDoubtText] = useState("");
+  const [coachingReplyInputs, setCoachingReplyInputs] = useState<Record<string, string>>({});
   const [expandedChapterId, setExpandedChapterId] = useState<string | null>(null);
-  const [announcements, setAnnouncements] = useState<any[]>([]);
 
   // In-App Secure Video & PDF Player States
   const [activeVideo, setActiveVideo] = useState<any>(null);
@@ -371,22 +375,19 @@ export default function CoachingDashboard() {
     return null;
   }, [chapters]);
 
-  // Strict anti-screenshot and screen recording protection across Preparation Hub
-  ScreenCapture.usePreventScreenCapture("coaching_preparation_hub");
+  // Strict anti-screenshot and screen recording protection across Preparation Hub (native only)
+  useSafePreventScreenCapture("coaching_preparation_hub");
 
   useEffect(() => {
-    let sub: any = null;
-    try {
-      sub = ScreenCapture.addScreenshotListener(() => {
-        Alert.alert(
-          "Security Policy Notice 🔒",
-          "Screenshots and screen recordings are strictly disabled on the Preparation Hub to protect learning materials.",
-          [{ text: "I Understand" }]
-        );
-      });
-    } catch (_) { }
+    const sub = addScreenshotListenerSafe(() => {
+      Alert.alert(
+        "Security Policy Notice 🔒",
+        "Screenshots and screen recordings are strictly disabled on the Preparation Hub to protect learning materials.",
+        [{ text: "I Understand" }]
+      );
+    });
     return () => {
-      if (sub) sub.remove();
+      sub?.remove();
     };
   }, []);
 
@@ -479,6 +480,17 @@ export default function CoachingDashboard() {
       Alert.alert("Submitted", "Your doubt has been submitted to the Doubt Desk!");
     } catch (err: any) {
       Alert.alert("Submission Failed", err?.message || "Could not submit doubt. Please try again.");
+    }
+  };
+
+  const handleSendCoachingReply = async (doubtId: string) => {
+    const text = coachingReplyInputs[doubtId]?.trim();
+    if (!text) return;
+    try {
+      await addCoachingDoubtResponse(doubtId, text);
+      setCoachingReplyInputs((prev) => ({ ...prev, [doubtId]: "" }));
+    } catch (err: any) {
+      Alert.alert("Error", "Failed to send response: " + (err?.message || "Please try again"));
     }
   };
 
@@ -578,20 +590,17 @@ export default function CoachingDashboard() {
   ];
 
   return (
-    <View className="flex-1 bg-surface-primary">
-      {/* Header Banner */}
-      <LinearGradient
-        colors={["#FFFFFF", "#EDF5F8", "#E1EFF5"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        className="px-6 pb-5 pt-3 rounded-b-[32px] shadow-xs"
-      >
+    <View className="flex-1">
+      <GlossyMeshBackdrop tone="cobalt" />
+
+      {/* Frosted Header Banner */}
+      <View className="px-6 pb-4 pt-3 bg-white/60 border-b border-white shadow-xs">
         <SafeAreaView edges={["top"]}>
           {/* Top Bar */}
           <View className="flex-row items-center gap-3.5 mb-3">
             <TouchableOpacity
               onPress={handleBack}
-              className="w-10 h-10 rounded-full bg-white/90 items-center justify-center border border-border-subtle shadow-xs"
+              className="w-10 h-10 rounded-full bg-white/95 items-center justify-center border border-white shadow-sm"
               activeOpacity={0.8}
             >
               <ArrowLeft color="#1C4966" size={20} />
@@ -599,12 +608,12 @@ export default function CoachingDashboard() {
 
             <View className="flex-1">
               <View className="flex-row items-center gap-2 mb-1 flex-wrap">
-                <View className="bg-primary/10 px-2.5 py-0.5 rounded-md border border-primary/15">
+                <View className="bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200/70">
                   <Typography variant="caption" weight="bold" color="primary" className="text-xs">
                     {examBadge}
                   </Typography>
                 </View>
-                <View className="flex-row items-center gap-1 bg-white/80 px-2.5 py-0.5 rounded-md border border-border-subtle">
+                <View className="flex-row items-center gap-1 bg-white/95 px-2.5 py-0.5 rounded-full border border-white shadow-2xs">
                   <Flame size={12} color="#D97706" />
                   <Typography variant="caption" weight="bold" className="text-amber-800 text-[11px]">
                     {streakText}
@@ -621,7 +630,7 @@ export default function CoachingDashboard() {
             </View>
           </View>
 
-          {/* Subject Streams Horizontal Selector (Deduplicated) */}
+          {/* Subject Streams Horizontal Selector (Glossy Pills) */}
           {subjects.length > 0 && (
             <View className="mt-2">
               <Typography variant="caption" weight="medium" color="secondary" className="mb-2 text-xs">
@@ -636,21 +645,29 @@ export default function CoachingDashboard() {
                       <Pressable
                         key={subject.id}
                         onPress={() => setSelectedSubjectId(subject.id)}
-                        className={twMerge(clsx(
-                          "px-4 py-2 rounded-xl border flex-row items-center gap-1.5 transition-colors shadow-2xs",
-                          active
-                            ? "bg-primary border-primary"
-                            : "bg-white/90 border-border-subtle"
-                        ))}
+                        className="rounded-full overflow-hidden border border-white shadow-xs"
                       >
-                        <Typography
-                          variant="caption"
-                          weight="bold"
-                          color={active ? "inverse" : "primary"}
-                          className="text-xs"
-                        >
-                          {cleanSubName}
-                        </Typography>
+                        {active ? (
+                          <LinearGradient
+                            colors={["#2B6A94", "#1C4966", "#102E42"]}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            className="px-4 py-2 flex-row items-center gap-1.5"
+                          >
+                            <Typography variant="caption" weight="bold" color="inverse" className="text-xs">
+                              {cleanSubName}
+                            </Typography>
+                          </LinearGradient>
+                        ) : (
+                          <LinearGradient
+                            colors={["#FFFFFF", "#F1F6FF"]}
+                            className="px-4 py-2 flex-row items-center gap-1.5"
+                          >
+                            <Typography variant="caption" weight="bold" color="primary" className="text-xs">
+                              {cleanSubName}
+                            </Typography>
+                          </LinearGradient>
+                        )}
                       </Pressable>
                     );
                   })}
@@ -659,14 +676,14 @@ export default function CoachingDashboard() {
             </View>
           )}
         </SafeAreaView>
-      </LinearGradient>
+      </View>
 
       {/* Free Demo Mode Banner for Unenrolled Students */}
       {!hasAccess && (
-        <View className="mx-5 mt-3 mb-1 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/30 shadow-2xs">
+        <View className="mx-5 mt-3 mb-1 p-3.5 rounded-3xl bg-amber-50/90 border border-amber-200/80 shadow-xs">
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center gap-2.5 flex-1 mr-2">
-              <View className="w-8 h-8 rounded-xl bg-amber-500/20 items-center justify-center">
+              <View className="w-8 h-8 rounded-xl bg-amber-100 items-center justify-center">
                 <Sparkles size={16} color="#D97706" />
               </View>
               <View className="flex-1">
@@ -680,11 +697,15 @@ export default function CoachingDashboard() {
             </View>
 
             {enrollmentStatus === "pending" ? (
-              <View className="bg-amber-100/90 px-2.5 py-1.5 rounded-xl border border-amber-300 shrink-0">
+              <View className="bg-amber-100/90 px-3 py-1.5 rounded-full border border-amber-300 shrink-0">
                 <Typography weight="bold" className="text-amber-900 text-[10px]">Pending ⏳</Typography>
               </View>
             ) : (
-              <TouchableOpacity
+              <Button
+                size="sm"
+                variant="primary"
+                tone="amber"
+                loading={isRequestingAccess}
                 onPress={async () => {
                   setIsRequestingAccess(true);
                   const res = await requestCourseEnrollment(examType, currentUser?.username, currentUser?.email);
@@ -696,21 +717,16 @@ export default function CoachingDashboard() {
                   }
                 }}
                 disabled={isRequestingAccess}
-                className="bg-primary px-3 py-1.5 rounded-xl active:opacity-90 shrink-0"
               >
-                {isRequestingAccess ? (
-                  <ActivityIndicator size="small" color="white" />
-                ) : (
-                  <Typography weight="bold" color="inverse" className="text-[11px]">Request Access 🚀</Typography>
-                )}
-              </TouchableOpacity>
+                <Typography weight="bold" color="inverse" className="text-[11px]">Request Access 🚀</Typography>
+              </Button>
             )}
           </View>
         </View>
       )}
 
-      {/* Tabs Selector */}
-      <View className="bg-surface-primary border-b border-border-subtle/80 py-2.5">
+      {/* Glossy Tabs Selector */}
+      <View className="py-2.5 border-b border-white/80 bg-white/40">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-5" contentContainerStyle={{ paddingRight: 40 }}>
           <View className="flex-row gap-2">
             {tabs.map((tab) => {
@@ -719,22 +735,31 @@ export default function CoachingDashboard() {
                 <Pressable
                   key={tab.id}
                   onPress={() => setActiveTab(tab.id as any)}
-                  className={twMerge(clsx(
-                    "px-3.5 py-2 rounded-xl flex-row items-center gap-1.5 transition-colors",
-                    active
-                      ? "bg-primary shadow-xs"
-                      : "bg-white border border-border-subtle"
-                  ))}
+                  className="rounded-full overflow-hidden border border-white shadow-xs"
                 >
-                  <tab.icon color={active ? "white" : "#1C4966"} size={14} />
-                  <Typography
-                    variant="caption"
-                    weight="bold"
-                    color={active ? "inverse" : "primary"}
-                    className="text-xs"
-                  >
-                    {tab.label}
-                  </Typography>
+                  {active ? (
+                    <LinearGradient
+                      colors={["#2B6A94", "#1C4966", "#102E42"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      className="px-4 py-2 flex-row items-center gap-1.5"
+                    >
+                      <tab.icon color="white" size={14} />
+                      <Typography variant="caption" weight="bold" color="inverse" className="text-xs">
+                        {tab.label}
+                      </Typography>
+                    </LinearGradient>
+                  ) : (
+                    <LinearGradient
+                      colors={["#FFFFFF", "#F1F6FF"]}
+                      className="px-4 py-2 flex-row items-center gap-1.5"
+                    >
+                      <tab.icon color="#1C4966" size={14} />
+                      <Typography variant="caption" weight="bold" color="primary" className="text-xs">
+                        {tab.label}
+                      </Typography>
+                    </LinearGradient>
+                  )}
                 </Pressable>
               );
             })}
@@ -1163,11 +1188,18 @@ export default function CoachingDashboard() {
                                   : "No questions uploaded yet"}
                               </Typography>
                             </View>
-                            <View className="flex-row items-center gap-1 bg-primary px-3 py-1.5 rounded-lg">
-                              <Typography variant="caption" weight="bold" color="inverse" className="text-[10px]">
-                                Practice 📝
-                              </Typography>
-                              <ChevronRight size={12} color="white" />
+                            <View style={{ borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" }}>
+                              <LinearGradient
+                                colors={["#2B6A94", "#1C4966", "#102E42"]}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, paddingVertical: 6 }}
+                              >
+                                <Typography variant="caption" weight="bold" color="inverse" className="text-[10px]">
+                                  Practice 📝
+                                </Typography>
+                                <ChevronRight size={12} color="white" />
+                              </LinearGradient>
                             </View>
                           </TouchableOpacity>
                         </View>
@@ -1251,20 +1283,20 @@ export default function CoachingDashboard() {
 
         {/* SEGMENTED SWITCH HELPER COMPONENT FOR TESTS */}
         {(activeTab === "tests" || activeTab === "mega") && (
-          <View className="flex-row p-1 bg-surface-secondary/70 rounded-2xl mb-4 border border-border-subtle">
+          <View className="flex-row p-1.5 bg-white/80 rounded-full mb-4 border border-white shadow-xs">
             <TouchableOpacity
               onPress={() => setActiveTab("tests")}
               className={twMerge(clsx(
-                "flex-1 py-2 rounded-xl flex-row items-center justify-center gap-1.5 transition-colors",
-                activeTab === "tests" ? "bg-white shadow-xs" : "bg-transparent"
+                "flex-1 py-2 rounded-full flex-row items-center justify-center gap-1.5 overflow-hidden",
+                activeTab === "tests" ? "bg-[#0F766E] shadow-xs" : "bg-transparent"
               ))}
               activeOpacity={0.8}
             >
-              <Award size={14} color={activeTab === "tests" ? "#0F766E" : "#64748B"} />
+              <Award size={14} color={activeTab === "tests" ? "#FFFFFF" : "#64748B"} />
               <Typography
                 variant="caption"
                 weight="bold"
-                className={activeTab === "tests" ? "text-teal-900 text-xs" : "text-slate-500 text-xs"}
+                className={activeTab === "tests" ? "text-white text-xs" : "text-slate-600 text-xs"}
               >
                 Mock Tests ({practiceMockTests.length})
               </Typography>
@@ -1273,16 +1305,16 @@ export default function CoachingDashboard() {
             <TouchableOpacity
               onPress={() => setActiveTab("mega")}
               className={twMerge(clsx(
-                "flex-1 py-2 rounded-xl flex-row items-center justify-center gap-1.5 transition-colors",
-                activeTab === "mega" ? "bg-white shadow-xs" : "bg-transparent"
+                "flex-1 py-2 rounded-full flex-row items-center justify-center gap-1.5 overflow-hidden",
+                activeTab === "mega" ? "bg-[#D97706] shadow-xs" : "bg-transparent"
               ))}
               activeOpacity={0.8}
             >
-              <Trophy size={14} color={activeTab === "mega" ? "#B45309" : "#64748B"} />
+              <Trophy size={14} color={activeTab === "mega" ? "#FFFFFF" : "#64748B"} />
               <Typography
                 variant="caption"
                 weight="bold"
-                className={activeTab === "mega" ? "text-amber-900 text-xs" : "text-slate-500 text-xs"}
+                className={activeTab === "mega" ? "text-white text-xs" : "text-slate-600 text-xs"}
               >
                 Mega Exams ({megaTestsList.length})
               </Typography>
@@ -1386,9 +1418,9 @@ export default function CoachingDashboard() {
 
                       <Button
                         size="sm"
-                        variant={pastAttempt ? "outline" : "primary"}
+                        variant={pastAttempt ? "glass" : "primary"}
+                        tone="cobalt"
                         onPress={() => handleStartTest(test, false)}
-                        className="px-4 py-1.5 rounded-xl"
                       >
                         {pastAttempt ? "Retake Test 🔄" : "Start Test"}
                       </Button>
@@ -1397,7 +1429,7 @@ export default function CoachingDashboard() {
                 );
               })
             ) : (
-              <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white items-center py-10 shadow-xs">
+              <BentoCard variant="glass" tone="emerald" padding="lg" className="items-center py-10">
                 <View className="w-12 h-12 rounded-2xl bg-teal-500/10 items-center justify-center mb-3">
                   <Award size={22} color="#0F766E" />
                 </View>
@@ -1410,7 +1442,8 @@ export default function CoachingDashboard() {
                 {megaTestsList.length > 0 && (
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="glass"
+                    tone="cobalt"
                     onPress={() => setActiveTab("mega")}
                   >
                     View Mega Exams ({megaTestsList.length})
@@ -1440,14 +1473,14 @@ export default function CoachingDashboard() {
                   <View
                     key={test.id}
                     className={clsx(
-                      "p-4 bg-white rounded-2xl border shadow-2xs",
-                      isSpecial ? "border-amber-400 bg-amber-50/15" : "border-border-subtle"
+                      "p-4 bg-white/95 rounded-3xl border shadow-sm",
+                      isSpecial ? "border-amber-400 bg-amber-50/40" : "border-white"
                     )}
                   >
                     {/* Header Badges & Live Status */}
                     <View className="flex-row items-center justify-between flex-wrap gap-1.5 mb-2">
                       <View className="flex-row items-center gap-1.5 flex-wrap flex-1">
-                        <View className="flex-row items-center gap-1 bg-amber-500/10 px-2.5 py-0.5 rounded-md border border-amber-500/30">
+                        <View className="flex-row items-center gap-1 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/30">
                           <Trophy size={11} color="#B45309" />
                           <Typography variant="caption" weight="bold" className="text-amber-950 text-[10px] uppercase tracking-wider">
                             Mega Exam • 1 Attempt
@@ -1455,7 +1488,7 @@ export default function CoachingDashboard() {
                         </View>
 
                         {isProc && (
-                          <View className="flex-row items-center gap-1 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">
+                          <View className="flex-row items-center gap-1 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
                             <Shield size={10} color="#4F46E5" />
                             <Typography variant="caption" weight="bold" className="text-indigo-700 text-[10px]">
                               Proctored
@@ -1464,34 +1497,33 @@ export default function CoachingDashboard() {
                         )}
                       </View>
 
-                      {/* Unified Status Badge */}
                       {pastAttempt ? (
-                        <View className="bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                        <View className="bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                           <Typography variant="caption" weight="bold" className="text-emerald-700 text-[10px]">
                             Completed
                           </Typography>
                         </View>
                       ) : isSpecial ? (
-                        <View className="bg-amber-100 px-2 py-0.5 rounded-md border border-amber-300">
+                        <View className="bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
                           <Typography variant="caption" weight="bold" className="text-amber-950 text-[10px]">
                             ⭐ Special Access
                           </Typography>
                         </View>
                       ) : accessStatus.status === "live" ? (
-                        <View className="bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200 flex-row items-center gap-1">
+                        <View className="bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200 flex-row items-center gap-1">
                           <View className="w-1.5 h-1.5 rounded-full bg-rose-600" />
                           <Typography variant="caption" weight="bold" className="text-rose-700 text-[10px]">
                             LIVE NOW
                           </Typography>
                         </View>
                       ) : accessStatus.status === "upcoming" ? (
-                        <View className="bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                        <View className="bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
                           <Typography variant="caption" weight="bold" className="text-slate-600 text-[10px]">
                             Upcoming
                           </Typography>
                         </View>
                       ) : (
-                        <View className="bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
+                        <View className="bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
                           <Typography variant="caption" weight="bold" className="text-rose-700 text-[10px]">
                             Window Closed
                           </Typography>
@@ -1506,21 +1538,21 @@ export default function CoachingDashboard() {
 
                     {/* Metadata Row */}
                     <View className="flex-row items-center gap-2 mb-2 flex-wrap">
-                      <View className="flex-row items-center gap-1 bg-surface-secondary/70 px-2 py-0.5 rounded-md border border-border-subtle">
+                      <View className="flex-row items-center gap-1 bg-surface-secondary/70 px-2.5 py-0.5 rounded-full border border-border-subtle">
                         <Clock size={11} color="#64748B" />
                         <Typography variant="caption" className="text-slate-700 text-[10px] font-bold">
                           {timeStr}
                         </Typography>
                       </View>
 
-                      <View className="bg-surface-secondary/70 px-2 py-0.5 rounded-md border border-border-subtle">
+                      <View className="bg-surface-secondary/70 px-2.5 py-0.5 rounded-full border border-border-subtle">
                         <Typography variant="caption" className="text-slate-700 text-[10px] font-bold">
                           {qCount} Questions
                         </Typography>
                       </View>
 
                       {test.scheduled_date && (
-                        <View className="flex-row items-center gap-1 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                        <View className="flex-row items-center gap-1 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
                           <Calendar size={10} color="#2563EB" />
                           <Typography variant="caption" weight="bold" className="text-blue-800 text-[10px]">
                             {test.scheduled_date} {test.scheduled_start_time ? `• ${test.scheduled_start_time}` : ""}{test.scheduled_end_time ? ` - ${test.scheduled_end_time}` : ""}
@@ -1529,7 +1561,6 @@ export default function CoachingDashboard() {
                       )}
                     </View>
 
-                    {/* Clean Special Access Banner (if granted) */}
                     {isSpecial && (
                       <View className="flex-row items-center gap-1.5 bg-amber-100/90 border border-amber-300 p-2 rounded-xl mb-2">
                         <Sparkles size={12} color="#B45309" />
@@ -1540,7 +1571,7 @@ export default function CoachingDashboard() {
                     )}
 
                     {/* Footer Action Bar */}
-                    <View className="flex-row items-center justify-between pt-2.5 border-t border-border-subtle/80">
+                    <View className="flex-row items-center justify-between pt-2.5 border-t border-slate-100">
                       {pastAttempt ? (
                         <View className="flex-1 mr-2">
                           <Typography variant="caption" color="secondary" className="text-[10px]">
@@ -1572,9 +1603,9 @@ export default function CoachingDashboard() {
                       {pastAttempt ? (
                         <Button
                           size="sm"
-                          variant="secondary"
+                          variant="glass"
+                          tone="cobalt"
                           onPress={() => handleStartTest(test, true)}
-                          className="px-3.5 py-1.5 rounded-xl border border-border-subtle"
                         >
                           View Results 📊
                         </Button>
@@ -1582,8 +1613,8 @@ export default function CoachingDashboard() {
                         <Button
                           size="sm"
                           disabled
-                          variant="secondary"
-                          className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 opacity-60"
+                          variant="glass"
+                          tone="cobalt"
                         >
                           <Typography variant="caption" weight="bold" className="text-slate-600 text-[10px]">
                             Upcoming ⏳
@@ -1593,8 +1624,8 @@ export default function CoachingDashboard() {
                         <Button
                           size="sm"
                           disabled
-                          variant="secondary"
-                          className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 opacity-70"
+                          variant="glass"
+                          tone="danger"
                         >
                           <Typography variant="caption" weight="bold" className="text-rose-700 text-[10px]">
                             Window Closed ⛔
@@ -1604,8 +1635,8 @@ export default function CoachingDashboard() {
                         <Button
                           size="sm"
                           variant="primary"
+                          tone={isSpecial ? "amber" : "emerald"}
                           onPress={() => handleStartTest(test, false)}
-                          className={`px-4 py-1.5 rounded-xl ${isSpecial ? "bg-amber-600" : "bg-emerald-600"}`}
                         >
                           {isSpecial ? "Start Exam (Special) 🚀" : "Start Mega Exam 🚀"}
                         </Button>
@@ -1615,7 +1646,7 @@ export default function CoachingDashboard() {
                 );
               })
             ) : (
-              <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white items-center py-10 shadow-xs">
+              <BentoCard variant="glass" tone="amber" padding="lg" className="items-center py-10">
                 <View className="w-12 h-12 rounded-2xl bg-amber-500/10 items-center justify-center mb-3">
                   <Trophy size={22} color="#D97706" />
                 </View>
@@ -1628,7 +1659,8 @@ export default function CoachingDashboard() {
                 {practiceMockTests.length > 0 && (
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="glass"
+                    tone="cobalt"
                     onPress={() => setActiveTab("tests")}
                   >
                     Take a Practice Mock ({practiceMockTests.length})
@@ -1660,9 +1692,24 @@ export default function CoachingDashboard() {
                 />
                 <TouchableOpacity
                   onPress={handleAddDoubt}
-                  className="w-10 h-10 bg-primary rounded-xl items-center justify-center shadow-xs"
+                  activeOpacity={0.85}
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 22,
+                    overflow: "hidden",
+                    borderWidth: 1.2,
+                    borderColor: "rgba(255,255,255,0.45)",
+                  }}
                 >
-                  <Send size={15} color="white" />
+                  <LinearGradient
+                    colors={["#2B6A94", "#1C4966", "#102E42"]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Send size={15} color="white" />
+                  </LinearGradient>
                 </TouchableOpacity>
               </View>
             </BentoCard>
@@ -1686,17 +1733,92 @@ export default function CoachingDashboard() {
                       </Typography>
                     </View>
                     {doubt.responses && Array.isArray(doubt.responses) && doubt.responses.length > 0 && (
-                      <View className="mt-2.5 pt-2 border-t border-border-subtle/80 bg-teal-500/5 p-2.5 rounded-xl border border-teal-500/20">
-                        <Typography variant="caption" weight="bold" className="text-teal-800 text-[10px] mb-1">
-                          Mentor Answer:
+                      <View className="mt-2.5 pt-2 border-t border-border-subtle/80">
+                        <Typography variant="caption" weight="bold" className="text-slate-500 text-[10px] mb-1.5">
+                          Conversation History ({doubt.responses.length})
                         </Typography>
-                        {doubt.responses.map((resp: any, idx: number) => (
-                          <Typography key={idx} variant="caption" color="primary" className="text-xs text-text-primary">
-                            {resp.message || resp.response || String(resp)}
-                          </Typography>
-                        ))}
+                        <ScrollView
+                          nestedScrollEnabled
+                          style={{ maxHeight: 200 }}
+                          contentContainerStyle={{ gap: 6 }}
+                          showsVerticalScrollIndicator={true}
+                        >
+                          {doubt.responses.map((resp: any, idx: number) => {
+                            const isFaculty =
+                              resp.author?.includes("Mentor") ||
+                              resp.author?.includes("Admin") ||
+                              resp.author?.includes("Faculty") ||
+                              resp.author?.includes("Relicus");
+                            return (
+                              <View
+                                key={idx}
+                                style={{
+                                  backgroundColor: isFaculty ? "#F0FDF4" : "#EFF6FF",
+                                  borderWidth: 1,
+                                  borderColor: isFaculty ? "#BBF7D0" : "#BFDBFE",
+                                  padding: 8,
+                                  borderRadius: 12,
+                                }}
+                              >
+                                <Typography variant="caption" weight="bold" style={{ fontSize: 10, color: isFaculty ? "#15803D" : "#1D4ED8", marginBottom: 2 }}>
+                                  {isFaculty ? "👨‍🏫 Faculty Mentor" : `🧑‍🎓 Student (${resp.author || "You"})`}
+                                </Typography>
+                                <Typography variant="caption" color="primary" className="text-xs text-text-primary">
+                                  {resp.message || resp.response || String(resp)}
+                                </Typography>
+                              </View>
+                            );
+                          })}
+                        </ScrollView>
                       </View>
                     )}
+
+                    {/* In-Thread Follow-up Reply Input */}
+                    <View
+                      style={{
+                        marginTop: 10,
+                        paddingTop: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: "#F1F5F9",
+                        flexDirection: "row",
+                        gap: 8,
+                        alignItems: "center",
+                      }}
+                    >
+                      <TextInput
+                        placeholder="Type a follow-up reply..."
+                        placeholderTextColor="#94A3B8"
+                        value={coachingReplyInputs[doubt.id] || ""}
+                        onChangeText={(text) =>
+                          setCoachingReplyInputs((prev) => ({ ...prev, [doubt.id]: text }))
+                        }
+                        style={{
+                          flex: 1,
+                          backgroundColor: "#F8FAFC",
+                          borderWidth: 1,
+                          borderColor: "#CBD5E1",
+                          borderRadius: 12,
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          fontSize: 12,
+                          color: "#1E293B",
+                        }}
+                      />
+                      <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={() => handleSendCoachingReply(doubt.id)}
+                        style={{
+                          backgroundColor: "#1C4966",
+                          paddingHorizontal: 14,
+                          paddingVertical: 9,
+                          borderRadius: 12,
+                        }}
+                      >
+                        <Typography style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+                          Reply
+                        </Typography>
+                      </TouchableOpacity>
+                    </View>
                   </BentoCard>
                 ))
               ) : (
@@ -1807,7 +1929,12 @@ export default function CoachingDashboard() {
         onRequestClose={() => setLockedModalVisible(false)}
       >
         <View className="flex-1 bg-black/60 justify-center items-center px-6">
-          <View className="bg-white rounded-3xl p-6 w-full max-w-sm items-center shadow-xl border border-border-subtle">
+          <View className="bg-white rounded-[28px] p-6 w-full max-w-sm items-center shadow-2xl border border-white overflow-hidden">
+            <LinearGradient
+              colors={["#FFFFFF", "#FFFBEB", "#FEF3C7"]}
+              style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+              pointerEvents="none"
+            />
             <View className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 items-center justify-center mb-4">
               <Lock size={30} color="#D97706" />
             </View>
@@ -1841,24 +1968,23 @@ export default function CoachingDashboard() {
                     }
                   }}
                   variant="primary"
-                  className="w-full py-3.5 rounded-2xl bg-teal-700"
+                  tone="emerald"
+                  size="lg"
+                  loading={isRequestingAccess}
+                  className="w-full"
                   disabled={isRequestingAccess}
                 >
-                  {isRequestingAccess ? (
-                    <ActivityIndicator color="white" />
-                  ) : (
-                    <View className="flex-row items-center justify-center gap-2">
-                      <Lock size={15} color="white" />
-                      <Typography weight="bold" color="inverse" className="text-xs">Request Full Course Access 🚀</Typography>
-                    </View>
-                  )}
+                  <Lock size={15} color="white" />
+                  <Typography weight="bold" color="inverse" className="text-xs">Request Full Course Access 🚀</Typography>
                 </Button>
               )}
 
               <Button
                 onPress={() => setLockedModalVisible(false)}
-                variant="outline"
-                className="w-full py-2.5 rounded-2xl border border-border-subtle"
+                variant="glass"
+                tone="cobalt"
+                size="md"
+                className="w-full"
               >
                 <Typography weight="bold" color="secondary" className="text-xs">Continue Free Preview</Typography>
               </Button>
