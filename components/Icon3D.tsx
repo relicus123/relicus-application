@@ -90,6 +90,7 @@ interface Icon3DProps {
   containerStyle?: StyleProp<ViewStyle>;
   focused?: boolean;
   animated?: boolean;
+  loop?: boolean;
 }
 
 export function Icon3D({
@@ -100,6 +101,7 @@ export function Icon3D({
   containerStyle,
   focused,
   animated = true,
+  loop = true,
 }: Icon3DProps) {
   const uri = getIcons8Url(name, family, 94);
 
@@ -110,7 +112,7 @@ export function Icon3D({
         {
           width: size,
           height: size,
-          opacity: focused === false ? 0.65 : 1,
+          opacity: focused === false ? 0.7 : 1,
         },
         style,
       ]}
@@ -118,7 +120,7 @@ export function Icon3D({
     />
   );
 
-  if (animated && focused) {
+  if (animated) {
     return (
       <View
         style={[
@@ -127,12 +129,13 @@ export function Icon3D({
         ]}
       >
         <MotiView
-          from={{ scale: 0.9, translateY: 0 }}
-          animate={{ scale: 1.15, translateY: -2 }}
+          from={{ translateY: -2.5, scale: focused ? 1.06 : 0.96 }}
+          animate={{ translateY: 2.5, scale: focused ? 1.18 : 1.04 }}
           transition={{
-            type: "spring",
-            damping: 12,
-            stiffness: 220,
+            loop: loop,
+            type: "timing",
+            duration: 2200,
+            repeatReverse: true,
           }}
         >
           {imageElement}
