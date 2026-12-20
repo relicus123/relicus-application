@@ -26,8 +26,6 @@ import {
   MessageSquare,
   BarChart,
   ChevronRight,
-  ChevronDown,
-  Play,
   Trash2,
   Send,
   HelpCircle,
@@ -42,6 +40,11 @@ import {
   RotateCcw,
   Clock,
   Trophy,
+  Info,
+  Search,
+  X,
+  Check,
+  Play,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -60,60 +63,8 @@ import {
   addScreenshotListenerSafe,
 } from "../../lib/screenCapture";
 import { toTitleCase } from "../../constants/coaching/examFormatter";
-import { CoachingVideoPlayerModal } from "../../components/coaching/CoachingVideoPlayerModal";
-import { CoachingPDFViewerModal } from "../../components/coaching/CoachingPDFViewerModal";
 import { getExamDataset } from "./data/examRegistry";
 
-const getVideoThumbnail = (v: any): string | null => {
-  if (v?.thumbnail_url && typeof v.thumbnail_url === "string" && v.thumbnail_url.trim().length > 0) {
-    return v.thumbnail_url.trim();
-  }
-  if (v?.thumbnailUrl && typeof v.thumbnailUrl === "string" && v.thumbnailUrl.trim().length > 0) {
-    return v.thumbnailUrl.trim();
-  }
-  const url = v?.url || v?.video_url || "";
-  if (!url) return null;
-
-  const ytMatch = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/i);
-  if (ytMatch && ytMatch[1]) {
-    return `https://img.youtube.com/vi/${ytMatch[1]}/hqdefault.jpg`;
-  }
-
-  const gdMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
-  if (gdMatch && gdMatch[1]) {
-    return `https://drive.google.com/thumbnail?id=${gdMatch[1]}&sz=w800`;
-  }
-
-  return null;
-};
-
-const VideoThumbnail = ({ thumb }: { thumb: string | null }) => {
-  const [failed, setFailed] = useState(false);
-
-  if (thumb && !failed) {
-    return (
-      <Image
-        source={{ uri: thumb }}
-        className="w-full h-full"
-        resizeMode="cover"
-        onError={() => setFailed(true)}
-      />
-    );
-  }
-
-  return (
-    <LinearGradient
-      colors={["#0F283C", "#1C4966", "#2B6387"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      className="w-full h-full items-center justify-center"
-    >
-      <View className="opacity-20 items-center">
-        <Video size={48} color="white" />
-      </View>
-    </LinearGradient>
-  );
-};
 export default function CoachingDashboard() {
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -204,6 +155,7 @@ export default function CoachingDashboard() {
 
   const practiceMockTests = useMemo(() => {
     return mockTests.filter((test: any) => {
+      if (test.chapter_id || test.test_type === "chapter") return false;
       const isOnce = (test.attempt_type || test.attemptType) === "once";
       const isMega = test.test_type === "mega" || (isOnce && (test.scheduled_date || test.scheduled_start_time));
       if (isMega) return false;
@@ -284,10 +236,20 @@ export default function CoachingDashboard() {
     };
   }, [examType, fetchExamDashboard, subscribeToCoachingDoubts]);
 
-  const [activeTab, setActiveTab] = useState<"overview" | "chapters" | "live" | "tests" | "mega" | "doubt" | "analytics">("overview");
+  const initialTabParam = params.initialTab as string | undefined;
+  const [activeTab, setActiveTab] = useState<"overview" | "chapters" | "live" | "tests" | "mega" | "doubt" | "analytics">(
+    initialTabParam === "chapters" ? "chapters" : "overview"
+  );
   const [doubtText, setDoubtText] = useState("");
   const [coachingReplyInputs, setCoachingReplyInputs] = useState<Record<string, string>>({});
-  const [expandedChapterId, setExpandedChapterId] = useState<string | null>(null);
+  const [chapterSearch, setChapterSearch] = useState("");
+  const [chapterFilter, setChapterFilter] = useState<"all" | "remaining" | "done">("all");
+
+  useEffect(() => {
+    if (initialTabParam === "chapters") {
+      setActiveTab("chapters");
+    }
+  }, [initialTabParam]);
 
   useEffect(() => {
     if (activeTab !== "doubt") return;
@@ -339,16 +301,7 @@ export default function CoachingDashboard() {
     return allExamNotes.filter((n: any) => n.chapter?.subject_id === selectedSubjectId || !selectedSubjectId);
   }, [allExamNotes, selectedSubjectId]);
 
-  // In-App Secure Video & PDF Player States
-  const [activeVideo, setActiveVideo] = useState<any>(null);
-  const [activeVideoChapter, setActiveVideoChapter] = useState<any>(null);
-  const [videoModalVisible, setVideoModalVisible] = useState(false);
-
-  const [activePdfNote, setActivePdfNote] = useState<any>(null);
-  const [activePdfChapterName, setActivePdfChapterName] = useState<string>("");
-  const [pdfModalVisible, setPdfModalVisible] = useState(false);
-
-  // Free Preview & Locked Item States
+  // Locked Item Modal State
   const [lockedModalVisible, setLockedModalVisible] = useState(false);
   const [lockedItemTitle, setLockedItemTitle] = useState("");
   const [lockedItemType, setLockedItemType] = useState<"video" | "note" | "test" | "question">("video");
@@ -358,22 +311,6 @@ export default function CoachingDashboard() {
     setLockedItemTitle(title);
     setLockedModalVisible(true);
   };
-
-  // Free Preview Lecture logic: Identify the single free preview video
-  const freePreviewVideoId = useMemo(() => {
-    // 1. Search for a video with is_free_preview explicitly marked true
-    for (const ch of chapters) {
-      const found = (ch.videos || []).find((v: any) => Boolean(v.is_free_preview));
-      if (found) return String(found.id);
-    }
-    // 2. Fallback: First video of the first chapter
-    for (const ch of chapters) {
-      if (ch.videos && ch.videos.length > 0) {
-        return String(ch.videos[0].id);
-      }
-    }
-    return null;
-  }, [chapters]);
 
   // Strict anti-screenshot and screen recording protection across Preparation Hub (native only)
   useSafePreventScreenCapture("coaching_preparation_hub");
@@ -391,54 +328,7 @@ export default function CoachingDashboard() {
     };
   }, []);
 
-  const handleOpenVideo = (video: any, chapter: any) => {
-    const isFree = String(video.id) === freePreviewVideoId || Boolean(video.is_free_preview);
-    if (!hasAccess && !isFree) {
-      handleLockedItemPress("video", video.title);
-      return;
-    }
-    if (!video.url) {
-      Alert.alert("Video Lesson", "No video URL specified for this lesson.");
-      return;
-    }
-    setActiveVideo(video);
-    setActiveVideoChapter(chapter);
-    setVideoModalVisible(true);
-  };
-
-  const handleOpenPdf = (note: any, chapterName?: string) => {
-    if (!hasAccess) {
-      handleLockedItemPress("note", note.title);
-      return;
-    }
-    if (!note.pdf_url) {
-      Alert.alert("Document", "No PDF document attached to this revision note.");
-      return;
-    }
-    setActivePdfNote(note);
-    setActivePdfChapterName(chapterName || note.chapter?.name || "");
-    setPdfModalVisible(true);
-  };
-
-
-
-  const handleToggleVideoWatched = async (video: any) => {
-    try {
-      await toggleVideoWatched(String(video.id));
-    } catch { }
-  };
-
   const handleBack = () => {
-    if (pdfModalVisible) {
-      setPdfModalVisible(false);
-      setActivePdfNote(null);
-      return;
-    }
-    if (videoModalVisible) {
-      setVideoModalVisible(false);
-      setActiveVideo(null);
-      return;
-    }
     if (lockedModalVisible) {
       setLockedModalVisible(false);
       return;
@@ -458,7 +348,7 @@ export default function CoachingDashboard() {
 
     const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
     return () => sub.remove();
-  }, [pdfModalVisible, videoModalVisible, lockedModalVisible, examType]);
+  }, [lockedModalVisible, examType]);
 
   const handleAddDoubt = async () => {
     if (!hasAccess) {
@@ -531,16 +421,52 @@ export default function CoachingDashboard() {
   // Calculate real per-user chapter progress and syllabus coverage percent
   const chapterProgressList = useMemo(() => {
     if (!chapters || chapters.length === 0) return [];
-    return chapters.map((ch: any) => {
+    return chapters.map((ch: any, idx: number) => {
       const videos = ch.videos || [];
-      if (videos.length === 0) {
-        return { ...ch, computedProgress: Number(ch.progress) || 0 };
-      }
-      const watchedCount = videos.filter((v: any) => Boolean(userWatchedVideoIds[String(v.id)] || v.is_watched)).length;
-      const pct = Math.min(100, Math.round((watchedCount / videos.length) * 100));
-      return { ...ch, computedProgress: pct };
+      const pct =
+        videos.length === 0
+          ? Number(ch.progress) || 0
+          : Math.min(
+              100,
+              Math.round(
+                (videos.filter((v: any) =>
+                  Boolean(userWatchedVideoIds[String(v.id)] || v.is_watched)
+                ).length /
+                  videos.length) *
+                  100
+              )
+            );
+      return { ...ch, originalNumber: idx + 1, computedProgress: pct };
     });
   }, [chapters, userWatchedVideoIds]);
+
+  const completedChaptersCount = useMemo(
+    () => chapterProgressList.filter((ch: any) => ch.computedProgress >= 100).length,
+    [chapterProgressList]
+  );
+
+  const nextUnfinishedChapter = useMemo(
+    () =>
+      chapterProgressList.find((ch: any) => ch.computedProgress < 100) ||
+      chapterProgressList[0] ||
+      null,
+    [chapterProgressList]
+  );
+
+  const filteredChapters = useMemo(() => {
+    const q = chapterSearch.trim().toLowerCase();
+    return chapterProgressList.filter((ch: any) => {
+      if (chapterFilter === "remaining" && ch.computedProgress >= 100) return false;
+      if (chapterFilter === "done" && ch.computedProgress < 100) return false;
+      if (!q) return true;
+      const nameMatch = (ch.name || "").toLowerCase().includes(q);
+      const numMatch = String(ch.originalNumber).includes(q);
+      const topicMatch = (ch.topics || []).some((t: any) =>
+        (t.title || "").toLowerCase().includes(q)
+      );
+      return nameMatch || numMatch || topicMatch;
+    });
+  }, [chapterProgressList, chapterFilter, chapterSearch]);
 
   const coveragePercent = useMemo(() => {
     if (chapterProgressList.length === 0) return 0;
@@ -548,8 +474,9 @@ export default function CoachingDashboard() {
     return Math.min(100, Math.max(0, Math.round(totalProgress / chapterProgressList.length)));
   }, [chapterProgressList]);
 
-  // Real streak calculation (clean string)
-  const streakText = learningStreak > 0 ? `Streak: ${learningStreak} days 🔥` : "Day 1 🔥";
+  // Real streak calculation (clean singular/plural string, icon rendered separately)
+  const streakDays = Math.max(1, learningStreak || 1);
+  const streakText = `${streakDays} ${streakDays === 1 ? "day" : "days"}`;
 
   if (loading) {
     return (
@@ -580,63 +507,114 @@ export default function CoachingDashboard() {
   }
 
   const tabs = [
-    { id: "overview", label: "Overview", icon: BookOpen },
     { id: "chapters", label: "Chapters", icon: BookOpen },
     { id: "live", label: "Live", icon: Video },
     { id: "tests", label: "Mock Tests", icon: Award },
     { id: "mega", label: "Mega Exams", icon: Trophy },
-    { id: "doubt", label: "Doubts Desk", icon: MessageSquare },
+    { id: "doubt", label: "Doubts", icon: MessageSquare },
     { id: "analytics", label: "Analytics", icon: BarChart },
+    { id: "overview", label: "Overview", icon: Target },
   ];
 
   return (
     <View className="flex-1">
       <GlossyMeshBackdrop tone="cobalt" />
 
-      {/* Frosted Header Banner */}
-      <View className="px-6 pb-4 pt-3 bg-white/60 border-b border-white shadow-xs">
+      {/* Relicus Frosted Top Header */}
+      <View className="px-5 pt-3 pb-3.5 bg-white/75 border-b border-white shadow-xs">
         <SafeAreaView edges={["top"]}>
-          {/* Top Bar */}
-          <View className="flex-row items-center gap-3.5 mb-3">
+          {/* 40px Symmetric Nav Row */}
+          <View className="flex-row items-center gap-3">
             <TouchableOpacity
               onPress={handleBack}
-              className="w-10 h-10 rounded-full bg-white/95 items-center justify-center border border-white shadow-sm"
+              className="w-10 h-10 rounded-full bg-white/95 items-center justify-center border border-white shadow-sm shrink-0"
               activeOpacity={0.8}
+              accessibilityLabel="Go back"
             >
               <ArrowLeft color="#1C4966" size={20} />
             </TouchableOpacity>
 
-            <View className="flex-1">
-              <View className="flex-row items-center gap-2 mb-1 flex-wrap">
-                <View className="bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200/70">
-                  <Typography variant="caption" weight="bold" color="primary" className="text-xs">
+            <View className="flex-1 min-w-0 justify-center">
+              <Typography
+                variant="title"
+                weight="bold"
+                numberOfLines={1}
+                className="text-[17px] leading-tight text-[#172F3D]"
+              >
+                {examTitle}
+              </Typography>
+
+              <View className="flex-row items-center gap-2 mt-1">
+                <View className="bg-[#EDF5F8] px-2 py-0.5 rounded-md border border-[#DCE5EA]">
+                  <Typography
+                    variant="caption"
+                    weight="bold"
+                    className="text-[10px] text-[#1C4966] tracking-wide"
+                  >
                     {examBadge}
                   </Typography>
                 </View>
-                <View className="flex-row items-center gap-1 bg-white/95 px-2.5 py-0.5 rounded-full border border-white shadow-2xs">
-                  <Flame size={12} color="#D97706" />
-                  <Typography variant="caption" weight="bold" className="text-amber-800 text-[11px]">
+
+                <View className="flex-row items-center gap-1 bg-[#FBF1DF] px-2 py-0.5 rounded-md border border-[#C99545]/30">
+                  <Flame size={11} color="#9A6C2D" />
+                  <Typography
+                    variant="caption"
+                    weight="bold"
+                    className="text-[10px] text-[#9A6C2D]"
+                  >
                     {streakText}
                   </Typography>
                 </View>
               </View>
-
-              <Typography variant="title" weight="bold" color="primary" className="text-xl leading-snug">
-                Preparation Hub
-              </Typography>
-              <Typography variant="caption" color="secondary" numberOfLines={2} className="text-xs leading-tight mt-0.5">
-                {examTitle}
-              </Typography>
             </View>
+
+            <TouchableOpacity
+              onPress={() =>
+                router.push({
+                  pathname: "/coaching/exam-info" as any,
+                  params: { examType, viewInfo: "1" },
+                })
+              }
+              className="w-10 h-10 rounded-full bg-white/95 items-center justify-center border border-white shadow-sm shrink-0"
+              activeOpacity={0.8}
+              accessibilityLabel="Exam Info and Rate"
+            >
+              <Info size={18} color="#1C4966" />
+            </TouchableOpacity>
           </View>
 
-          {/* Subject Streams Horizontal Selector (Glossy Pills) */}
-          {subjects.length > 0 && (
-            <View className="mt-2">
-              <Typography variant="caption" weight="medium" color="secondary" className="mb-2 text-xs">
-                Select Stream / Subject:
-              </Typography>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="overflow-visible">
+          {/* Balanced Segmented Subject Switcher (Hidden when exam has 1 subject) */}
+          {subjects.length > 1 && (
+            subjects.length <= 3 ? (
+              <View className="mt-3 flex-row p-1 bg-[#EDF5F8] rounded-2xl border border-[#DCE5EA]">
+                {subjects.map((subject) => {
+                  const active = selectedSubjectId === subject.id;
+                  const cleanSubName = toTitleCase(subject.name);
+                  return (
+                    <Pressable
+                      key={subject.id}
+                      onPress={() => setSelectedSubjectId(subject.id)}
+                      className={twMerge(
+                        clsx(
+                          "flex-1 py-2 px-2 rounded-xl items-center justify-center",
+                          active ? "bg-white shadow-xs border border-[#DCE5EA]/60" : ""
+                        )
+                      )}
+                    >
+                      <Typography
+                        variant="caption"
+                        weight="bold"
+                        numberOfLines={1}
+                        className={active ? "text-[#1C4966] text-xs" : "text-[#71818B] text-xs"}
+                      >
+                        {cleanSubName}
+                      </Typography>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-3">
                 <View className="flex-row gap-2">
                   {subjects.map((subject) => {
                     const active = selectedSubjectId === subject.id;
@@ -645,35 +623,28 @@ export default function CoachingDashboard() {
                       <Pressable
                         key={subject.id}
                         onPress={() => setSelectedSubjectId(subject.id)}
-                        className="rounded-full overflow-hidden border border-white shadow-xs"
-                      >
-                        {active ? (
-                          <LinearGradient
-                            colors={["#2B6A94", "#1C4966", "#102E42"]}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            className="px-4 py-2 flex-row items-center gap-1.5"
-                          >
-                            <Typography variant="caption" weight="bold" color="inverse" className="text-xs">
-                              {cleanSubName}
-                            </Typography>
-                          </LinearGradient>
-                        ) : (
-                          <LinearGradient
-                            colors={["#FFFFFF", "#F1F6FF"]}
-                            className="px-4 py-2 flex-row items-center gap-1.5"
-                          >
-                            <Typography variant="caption" weight="bold" color="primary" className="text-xs">
-                              {cleanSubName}
-                            </Typography>
-                          </LinearGradient>
+                        className={twMerge(
+                          clsx(
+                            "px-3.5 py-1.5 rounded-full border",
+                            active
+                              ? "bg-[#1C4966] border-[#1C4966]"
+                              : "bg-white border-[#DCE5EA]"
+                          )
                         )}
+                      >
+                        <Typography
+                          variant="caption"
+                          weight="bold"
+                          className={active ? "text-white text-xs" : "text-[#405563] text-xs"}
+                        >
+                          {cleanSubName}
+                        </Typography>
                       </Pressable>
                     );
                   })}
                 </View>
               </ScrollView>
-            </View>
+            )
           )}
         </SafeAreaView>
       </View>
@@ -725,41 +696,31 @@ export default function CoachingDashboard() {
         </View>
       )}
 
-      {/* Glossy Tabs Selector */}
-      <View className="py-2.5 border-b border-white/80 bg-white/40">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-5" contentContainerStyle={{ paddingRight: 40 }}>
-          <View className="flex-row gap-2">
+      {/* Clean Underline Section Tabs */}
+      <View className="bg-white border-b border-slate-200/80">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
+          <View className="flex-row gap-5">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
                 <Pressable
                   key={tab.id}
                   onPress={() => setActiveTab(tab.id as any)}
-                  className="rounded-full overflow-hidden border border-white shadow-xs"
-                >
-                  {active ? (
-                    <LinearGradient
-                      colors={["#2B6A94", "#1C4966", "#102E42"]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      className="px-4 py-2 flex-row items-center gap-1.5"
-                    >
-                      <tab.icon color="white" size={14} />
-                      <Typography variant="caption" weight="bold" color="inverse" className="text-xs">
-                        {tab.label}
-                      </Typography>
-                    </LinearGradient>
-                  ) : (
-                    <LinearGradient
-                      colors={["#FFFFFF", "#F1F6FF"]}
-                      className="px-4 py-2 flex-row items-center gap-1.5"
-                    >
-                      <tab.icon color="#1C4966" size={14} />
-                      <Typography variant="caption" weight="bold" color="primary" className="text-xs">
-                        {tab.label}
-                      </Typography>
-                    </LinearGradient>
+                  className={twMerge(
+                    clsx(
+                      "py-3 flex-row items-center gap-1.5 border-b-2",
+                      active ? "border-[#1C4966]" : "border-transparent"
+                    )
                   )}
+                >
+                  <tab.icon color={active ? "#1C4966" : "#64748B"} size={14} />
+                  <Typography
+                    variant="caption"
+                    weight="bold"
+                    className={active ? "text-[#1C4966] text-xs" : "text-slate-500 text-xs"}
+                  >
+                    {tab.label}
+                  </Typography>
                 </Pressable>
               );
             })}
@@ -950,264 +911,212 @@ export default function CoachingDashboard() {
                 <ChapterCardSkeleton />
               </View>
             ) : chapterProgressList.length > 0 ? (
-              chapterProgressList.map((chapter: any) => {
-                const isExpanded = expandedChapterId === chapter.id;
-                const chapterVideos = chapter.videos || [];
-                const chapterNotes = chapter.notes || [];
-                const chapterQuestions = chapter.practiceQuestions || chapter.practice_questions || [];
-                const cleanChName = toTitleCase(chapter.name);
-
-                return (
-                  <BentoCard key={chapter.id} variant="secondary" padding="md" className="border border-border-subtle bg-white shadow-xs">
-                    <View className="flex-row justify-between items-center mb-2.5">
-                      <Typography weight="bold" color="primary" className="flex-1 mr-2 text-sm leading-snug">
-                        {cleanChName}
+              <View className="gap-3">
+                {/* Compact Subject Progress & Quick-Jump Continue Card */}
+                <View className="bg-white rounded-2xl p-3.5 border border-[#DCE5EA] shadow-2xs">
+                  <View className="flex-row items-center justify-between gap-2 mb-2">
+                    <View className="flex-1">
+                      <Typography variant="caption" weight="bold" className="text-[#172F3D] text-xs">
+                        {completedChaptersCount} of {chapterProgressList.length}{" "}
+                        {chapterProgressList.length === 1 ? "Chapter" : "Chapters"} Completed
                       </Typography>
-                      <View className="bg-emerald-500/10 px-2.5 py-0.5 rounded-full">
-                        <Typography variant="caption" weight="bold" className="text-emerald-700 text-[10px]">
-                          {chapter.computedProgress}% Done
-                        </Typography>
-                      </View>
+                      <Typography variant="caption" className="text-[#71818B] text-[11px] mt-0.5">
+                        {coveragePercent}% overall progress
+                      </Typography>
                     </View>
 
-                    <TouchableOpacity
-                      onPress={() => setExpandedChapterId(isExpanded ? null : chapter.id)}
-                      className="flex-row items-center justify-between py-2 px-3 rounded-xl bg-surface-secondary/80 border border-border-subtle"
-                      activeOpacity={0.7}
-                    >
-                      <View className="flex-row items-center gap-2">
-                        <BookOpen size={15} color="#1C4966" />
-                        <Typography weight="bold" color="primary" className="text-xs">
-                          {isExpanded ? "Hide Resources" : "Study Materials & Questions"}
+                    {nextUnfinishedChapter && (
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() =>
+                          router.push({
+                            pathname: "/coaching/chapter" as any,
+                            params: {
+                              examType,
+                              subjectId: selectedSubjectId,
+                              chapterId: nextUnfinishedChapter.id,
+                              chapterName: toTitleCase(nextUnfinishedChapter.name),
+                            },
+                          })
+                        }
+                        className="flex-row items-center gap-1.5 bg-[#1C4966] px-3 py-1.5 rounded-full shrink-0"
+                      >
+                        <Play size={10} color="#FFFFFF" fill="#FFFFFF" />
+                        <Typography variant="caption" weight="bold" color="inverse" className="text-[11px]">
+                          {completedChaptersCount > 0 ? `Continue Ch. ${nextUnfinishedChapter.originalNumber}` : "Start Ch. 1"}
                         </Typography>
-                      </View>
-                      <View className="flex-row items-center gap-1.5">
-                        <Typography variant="caption" color="secondary" className="text-[11px]">
-                          {chapterVideos.length} v • {chapterNotes.length} n{chapterQuestions.length > 0 ? ` • ${chapterQuestions.length} q` : ""}
-                        </Typography>
-                        {isExpanded ? <ChevronDown size={15} color="#1C4966" /> : <ChevronRight size={15} color="#1C4966" />}
-                      </View>
-                    </TouchableOpacity>
-
-                    {isExpanded && (
-                      <View className="mt-3.5 pt-3 border-t border-border-subtle gap-3">
-                        {/* Video Lectures */}
-                        <View>
-                          <View className="flex-row items-center gap-1.5 mb-2">
-                            <Video size={14} color="#1C4966" />
-                            <Typography weight="bold" color="primary" className="text-xs">Video Lessons</Typography>
-                          </View>
-                          {chapterVideos.length > 0 ? (
-                            <View className="gap-2.5">
-                              {chapterVideos.map((v: any) => {
-                                const thumb = getVideoThumbnail(v);
-                                const isFreeLecture = String(v.id) === freePreviewVideoId || Boolean(v.is_free_preview);
-                                const isVideoUnlocked = hasAccess || isFreeLecture;
-                                const isWatched = Boolean(userWatchedVideoIds[String(v.id)] || v.is_watched);
-
-                                return (
-                                  <TouchableOpacity
-                                    key={v.id}
-                                    onPress={() => handleOpenVideo(v, chapter)}
-                                    className={twMerge(clsx(
-                                      "p-2.5 rounded-2xl border gap-2.5 shadow-2xs overflow-hidden",
-                                      isVideoUnlocked
-                                        ? "bg-surface-secondary/40 border-border-subtle active:bg-surface-secondary"
-                                        : "bg-slate-50/80 border-slate-200/80 active:bg-slate-100"
-                                    ))}
-                                    activeOpacity={0.8}
-                                  >
-                                    <View className="relative w-full h-36 rounded-xl overflow-hidden bg-slate-900 border border-border-subtle">
-                                      <VideoThumbnail thumb={thumb} />
-
-                                      <View
-                                        style={[
-                                          StyleSheet.absoluteFillObject,
-                                          {
-                                            justifyContent: "center",
-                                            alignItems: "center",
-                                            backgroundColor: "rgba(0, 0, 0, 0.25)",
-                                          },
-                                        ]}
-                                      >
-                                        <View className={twMerge(clsx(
-                                          "w-11 h-11 rounded-full items-center justify-center shadow-md",
-                                          isVideoUnlocked ? "bg-white/95" : "bg-slate-900/85"
-                                        ))}>
-                                          {isVideoUnlocked ? (
-                                            <Play size={18} color="#1C4966" fill="#1C4966" className="ml-0.5" />
-                                          ) : (
-                                            <Lock size={18} color="#D97706" />
-                                          )}
-                                        </View>
-                                      </View>
-
-                                      {Boolean(v.duration) && (
-                                        <View className="absolute bottom-2 right-2 bg-black/75 px-2 py-0.5 rounded-md">
-                                          <Typography variant="caption" className="text-white text-[10px] font-bold">
-                                            {v.duration}
-                                          </Typography>
-                                        </View>
-                                      )}
-                                    </View>
-
-                                    <View className="flex-row items-center justify-between px-1">
-                                      <View className="flex-1 mr-2">
-                                        <Typography weight="bold" color="primary" numberOfLines={2} className="text-xs leading-snug">
-                                          {v.title}
-                                        </Typography>
-                                        <Typography variant="caption" color="secondary" className="text-[10px] mt-0.5">
-                                          {v.duration || "Video Lesson"}
-                                        </Typography>
-                                      </View>
-                                      <View className="flex-row items-center gap-1.5 shrink-0">
-                                        {!hasAccess && isFreeLecture && (
-                                          <View className="flex-row items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                                            <Sparkles size={10} color="#059669" />
-                                            <Typography variant="caption" weight="bold" className="text-emerald-700 text-[10px]">Free Demo</Typography>
-                                          </View>
-                                        )}
-                                        <TouchableOpacity
-                                          onPress={(e) => {
-                                            e.stopPropagation();
-                                            handleToggleVideoWatched(v);
-                                          }}
-                                          activeOpacity={0.7}
-                                          className={twMerge(clsx(
-                                            "flex-row items-center gap-1 px-2 py-0.5 rounded-full border",
-                                            isWatched
-                                              ? "bg-emerald-50 border-emerald-200"
-                                              : "bg-slate-100 border-slate-200"
-                                          ))}
-                                        >
-                                          <CheckCircle size={10} color={isWatched ? "#059669" : "#64748B"} />
-                                          <Typography
-                                            variant="caption"
-                                            weight="bold"
-                                            className={isWatched ? "text-emerald-700 text-[10px]" : "text-slate-600 text-[10px]"}
-                                          >
-                                            {isWatched ? "Watched" : "Mark Watched"}
-                                          </Typography>
-                                        </TouchableOpacity>
-                                        {isVideoUnlocked ? (
-                                          <View className="flex-row items-center gap-1 bg-primary px-2.5 py-1 rounded-lg">
-                                            <Play size={10} color="white" fill="white" />
-                                            <Typography variant="caption" weight="bold" color="inverse" className="text-[10px]">Play</Typography>
-                                          </View>
-                                        ) : (
-                                          <View className="flex-row items-center gap-1 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">
-                                            <Lock size={10} color="#D97706" />
-                                            <Typography variant="caption" weight="bold" className="text-amber-800 text-[10px]">Unlock</Typography>
-                                          </View>
-                                        )}
-                                      </View>
-                                    </View>
-                                  </TouchableOpacity>
-                                );
-                              })}
-                            </View>
-                          ) : (
-                            <Typography variant="caption" color="secondary" className="italic px-1 text-xs">
-                              No video lessons uploaded for this chapter yet.
-                            </Typography>
-                          )}
-                        </View>
-
-                        {/* Study Materials & Notes */}
-                        <View>
-                          <View className="flex-row items-center gap-1.5 mb-2">
-                            <FileText size={14} color="#1C4966" />
-                            <Typography weight="bold" color="primary" className="text-xs">Revision Notes & PDFs</Typography>
-                          </View>
-                          {chapterNotes.length > 0 ? (
-                            <View className="gap-2">
-                              {chapterNotes.map((n: any) => (
-                                <TouchableOpacity
-                                  key={n.id}
-                                  onPress={() => handleOpenPdf(n, chapter.name)}
-                                  className="flex-row items-center justify-between p-2.5 rounded-xl bg-surface-secondary/50 border border-border-subtle active:bg-surface-secondary"
-                                >
-                                  <View className="flex-1 mr-2">
-                                    <Typography weight="bold" color="primary" numberOfLines={1} className="text-xs">{n.title}</Typography>
-                                    <Typography variant="caption" color="secondary" className="text-[10px]">{n.size || "PDF Document"}</Typography>
-                                  </View>
-                                  <View className="bg-primary/10 px-2.5 py-1 rounded-lg">
-                                    <Typography variant="caption" weight="bold" color="primary" className="text-[10px]">Open 📥</Typography>
-                                  </View>
-                                </TouchableOpacity>
-                              ))}
-                            </View>
-                          ) : (
-                            <Typography variant="caption" color="secondary" className="italic px-1 text-xs">
-                              No revision notes uploaded for this chapter yet.
-                            </Typography>
-                          )}
-                        </View>
-
-                        {/* Chapter Practice Questions & PYQs Navigation Card */}
-                        <View>
-                          <View className="flex-row items-center justify-between mb-2">
-                            <View className="flex-row items-center gap-1.5">
-                              <HelpCircle size={14} color="#1C4966" />
-                              <Typography weight="bold" color="primary" className="text-xs">Practice Questions & PYQs</Typography>
-                            </View>
-                            {chapterQuestions.length > 0 && (
-                              <View className="bg-primary/10 px-2 py-0.5 rounded-full">
-                                <Typography variant="caption" weight="bold" color="primary" className="text-[10px]">
-                                  {chapterQuestions.length} {chapterQuestions.length === 1 ? "Question" : "Questions"}
-                                </Typography>
-                              </View>
-                            )}
-                          </View>
-
-                          <TouchableOpacity
-                            onPress={() => {
-                              if (!hasAccess) {
-                                handleLockedItemPress("question", `${cleanChName} Practice Questions`);
-                                return;
-                              }
-                              router.push({
-                                pathname: "/coaching/practice" as any,
-                                params: {
-                                  chapterId: chapter.id,
-                                  chapterName: cleanChName,
-                                  examType: examType,
-                                },
-                              });
-                            }}
-                            className="flex-row items-center justify-between p-3 rounded-xl bg-surface-secondary/60 border border-border-subtle active:bg-surface-secondary"
-                            activeOpacity={0.7}
-                          >
-                            <View className="flex-1 mr-2">
-                              <Typography weight="bold" color="primary" numberOfLines={1} className="text-xs">
-                                {cleanChName} Practice Questions
-                              </Typography>
-                              <Typography variant="caption" color="secondary" className="text-[10px]">
-                                {chapterQuestions.length > 0
-                                  ? `${chapterQuestions.length} questions available • PYQ & Practice`
-                                  : "No questions uploaded yet"}
-                              </Typography>
-                            </View>
-                            <View style={{ borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" }}>
-                              <LinearGradient
-                                colors={["#2B6A94", "#1C4966", "#102E42"]}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 1 }}
-                                style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, paddingVertical: 6 }}
-                              >
-                                <Typography variant="caption" weight="bold" color="inverse" className="text-[10px]">
-                                  Practice 📝
-                                </Typography>
-                                <ChevronRight size={12} color="white" />
-                              </LinearGradient>
-                            </View>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
+                      </TouchableOpacity>
                     )}
-                  </BentoCard>
-                );
-              })
+                  </View>
+
+                  <View className="h-1.5 bg-[#EDF5F8] rounded-full overflow-hidden">
+                    <View
+                      className="h-full bg-[#1C4966] rounded-full"
+                      style={{ width: `${coveragePercent}%` }}
+                    />
+                  </View>
+                </View>
+
+                {/* Chapter Search & 3-Chip Status Filter (Essential for long syllabi) */}
+                {chapterProgressList.length > 3 && (
+                  <View className="gap-2.5">
+                    <View className="flex-row items-center bg-white rounded-2xl px-3.5 py-2.5 border border-[#DCE5EA] shadow-2xs">
+                      <Search size={16} color="#1C4966" style={{ marginRight: 8 }} />
+                      <TextInput
+                        value={chapterSearch}
+                        onChangeText={setChapterSearch}
+                        placeholder="Search chapters or topics..."
+                        placeholderTextColor="#87959D"
+                        className="flex-1 text-sm text-[#172F3D] py-0"
+                      />
+                      {chapterSearch.length > 0 && (
+                        <TouchableOpacity onPress={() => setChapterSearch("")} className="p-0.5">
+                          <X size={15} color="#71818B" />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+
+                    <View className="flex-row items-center gap-2">
+                      {[
+                        { id: "all", label: `All (${chapterProgressList.length})` },
+                        { id: "remaining", label: `Remaining (${chapterProgressList.length - completedChaptersCount})` },
+                        { id: "done", label: `Done (${completedChaptersCount})` },
+                      ].map((chip) => {
+                        const isActive = chapterFilter === chip.id;
+                        return (
+                          <TouchableOpacity
+                            key={chip.id}
+                            activeOpacity={0.8}
+                            onPress={() => setChapterFilter(chip.id as any)}
+                            className={twMerge(
+                              clsx(
+                                "px-3 py-1.5 rounded-full border",
+                                isActive
+                                  ? "bg-[#1C4966] border-[#1C4966]"
+                                  : "bg-white border-[#DCE5EA]"
+                              )
+                            )}
+                          >
+                            <Typography
+                              variant="caption"
+                              weight="bold"
+                              className={isActive ? "text-white text-[11px]" : "text-[#405563] text-[11px]"}
+                            >
+                              {chip.label}
+                            </Typography>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+
+                {/* Compact Scannable Chapter Rows */}
+                {filteredChapters.length > 0 ? (
+                  filteredChapters.map((chapter: any) => {
+                    const chapterTopics = chapter.topics || [];
+                    const chapterVideos = chapter.videos || [];
+                    const chapterNotes = chapter.notes || [];
+                    const chapterTestsList = chapter.chapterTests || [];
+                    const chapterQuestions = chapter.practiceQuestions || chapter.practice_questions || [];
+                    const testsCount =
+                      chapterTestsList.length > 0
+                        ? chapterTestsList.length
+                        : chapterQuestions.length > 0
+                        ? 1
+                        : 0;
+                    const cleanChName = toTitleCase(chapter.name);
+                    const isDone = chapter.computedProgress >= 100;
+                    const isInProgress = chapter.computedProgress > 0 && chapter.computedProgress < 100;
+
+                    return (
+                      <TouchableOpacity
+                        key={chapter.id}
+                        activeOpacity={0.82}
+                        onPress={() =>
+                          router.push({
+                            pathname: "/coaching/chapter" as any,
+                            params: {
+                              examType,
+                              subjectId: selectedSubjectId,
+                              chapterId: chapter.id,
+                              chapterName: cleanChName,
+                            },
+                          })
+                        }
+                        className="bg-white rounded-2xl p-3.5 border border-[#DCE5EA] shadow-2xs flex-row items-center gap-3"
+                      >
+                        <View
+                          className={twMerge(
+                            clsx(
+                              "w-9 h-9 rounded-xl items-center justify-center shrink-0",
+                              isDone ? "bg-[#E8F4EE]" : "bg-[#EDF5F8]"
+                            )
+                          )}
+                        >
+                          {isDone ? (
+                            <Check size={16} color="#287A5A" strokeWidth={2.5} />
+                          ) : (
+                            <Typography weight="bold" className="text-xs text-[#1C4966]">
+                              {chapter.originalNumber}
+                            </Typography>
+                          )}
+                        </View>
+
+                        <View className="flex-1 min-w-0">
+                          <Typography weight="bold" numberOfLines={1} className="text-sm leading-snug text-[#172F3D]">
+                            {cleanChName}
+                          </Typography>
+                          <Typography variant="caption" numberOfLines={1} className="text-[11px] text-[#71818B] mt-0.5">
+                            {chapterTopics.length > 0
+                              ? `${chapterTopics.length} ${chapterTopics.length === 1 ? "Topic" : "Topics"} • `
+                              : ""}
+                            {chapterVideos.length} {chapterVideos.length === 1 ? "Video" : "Videos"} •{" "}
+                            {chapterNotes.length} {chapterNotes.length === 1 ? "Material" : "Materials"} •{" "}
+                            {testsCount} {testsCount === 1 ? "Test" : "Tests"}
+                          </Typography>
+                        </View>
+
+                        <View className="flex-row items-center gap-2 shrink-0">
+                          {isDone ? (
+                            <View className="bg-[#E8F4EE] px-2 py-0.5 rounded-full">
+                              <Typography variant="caption" weight="bold" className="text-[#287A5A] text-[10px]">
+                                Done
+                              </Typography>
+                            </View>
+                          ) : isInProgress ? (
+                            <View className="bg-[#EDF5F8] px-2 py-0.5 rounded-full">
+                              <Typography variant="caption" weight="bold" className="text-[#1C4966] text-[10px]">
+                                {chapter.computedProgress}%
+                              </Typography>
+                            </View>
+                          ) : null}
+                          <ChevronRight size={16} color="#71818B" />
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })
+                ) : (
+                  <View className="bg-white rounded-2xl p-6 border border-[#DCE5EA] items-center">
+                    <Typography weight="bold" className="text-sm text-[#172F3D] mb-1">
+                      No Matching Chapters
+                    </Typography>
+                    <Typography variant="caption" className="text-xs text-[#71818B] text-center mb-3">
+                      Try a different search term or reset the filter.
+                    </Typography>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onPress={() => {
+                        setChapterSearch("");
+                        setChapterFilter("all");
+                      }}
+                    >
+                      Reset Filters
+                    </Button>
+                  </View>
+                )}
+              </View>
             ) : (
               <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white items-center py-10 shadow-xs">
                 <View className="w-12 h-12 rounded-2xl bg-primary/10 items-center justify-center mb-3">
@@ -1281,47 +1190,6 @@ export default function CoachingDashboard() {
           </MotiView>
         )}
 
-        {/* SEGMENTED SWITCH HELPER COMPONENT FOR TESTS */}
-        {(activeTab === "tests" || activeTab === "mega") && (
-          <View className="flex-row p-1.5 bg-white/80 rounded-full mb-4 border border-white shadow-xs">
-            <TouchableOpacity
-              onPress={() => setActiveTab("tests")}
-              className={twMerge(clsx(
-                "flex-1 py-2 rounded-full flex-row items-center justify-center gap-1.5 overflow-hidden",
-                activeTab === "tests" ? "bg-[#0F766E] shadow-xs" : "bg-transparent"
-              ))}
-              activeOpacity={0.8}
-            >
-              <Award size={14} color={activeTab === "tests" ? "#FFFFFF" : "#64748B"} />
-              <Typography
-                variant="caption"
-                weight="bold"
-                className={activeTab === "tests" ? "text-white text-xs" : "text-slate-600 text-xs"}
-              >
-                Mock Tests ({practiceMockTests.length})
-              </Typography>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => setActiveTab("mega")}
-              className={twMerge(clsx(
-                "flex-1 py-2 rounded-full flex-row items-center justify-center gap-1.5 overflow-hidden",
-                activeTab === "mega" ? "bg-[#D97706] shadow-xs" : "bg-transparent"
-              ))}
-              activeOpacity={0.8}
-            >
-              <Trophy size={14} color={activeTab === "mega" ? "#FFFFFF" : "#64748B"} />
-              <Typography
-                variant="caption"
-                weight="bold"
-                className={activeTab === "mega" ? "text-white text-xs" : "text-slate-600 text-xs"}
-              >
-                Mega Exams ({megaTestsList.length})
-              </Typography>
-            </TouchableOpacity>
-          </View>
-        )}
-
         {/* MOCK TESTS (PRACTICE) TAB */}
         {activeTab === "tests" && (
           <MotiView from={{ opacity: 0 }} animate={{ opacity: 1 }} className="gap-3">
@@ -1337,84 +1205,52 @@ export default function CoachingDashboard() {
                 return (
                   <View
                     key={test.id}
-                    className="p-4 bg-white rounded-2xl border border-border-subtle shadow-2xs"
+                    className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs"
                   >
-                    {/* Header Tags */}
-                    <View className="flex-row items-center justify-between mb-2">
-                      <View className="flex-row items-center gap-1.5 flex-wrap flex-1 mr-2">
-                        <View className="flex-row items-center gap-1 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200/60">
-                          <RotateCcw size={10} color="#0F766E" />
-                          <Typography variant="caption" weight="bold" className="text-teal-900 text-[10px] uppercase tracking-wider">
-                            Practice Mock
-                          </Typography>
-                        </View>
-                        {test.subject_id && (
-                          <View className="bg-primary/10 px-2 py-0.5 rounded-md border border-primary/15">
-                            <Typography variant="caption" weight="bold" color="primary" className="text-[10px]">
-                              {subjects.find((s: any) => s.id === test.subject_id)?.name || "Subject Mock"}
-                            </Typography>
-                          </View>
-                        )}
-                      </View>
+                    <View className="flex-row items-center justify-between mb-1.5">
+                      <Typography variant="caption" weight="bold" className="text-teal-700 text-[10px] uppercase tracking-wider">
+                        {test.subject_id
+                          ? subjects.find((s: any) => s.id === test.subject_id)?.name || "Subject Mock"
+                          : "Practice Mock"}
+                      </Typography>
 
                       {pastAttempt && (
-                        <View className="flex-row items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                        <View className="flex-row items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-full">
                           <CheckCircle size={10} color="#059669" />
                           <Typography variant="caption" weight="bold" className="text-emerald-700 text-[10px]">
-                            Attempted
+                            {Math.round(((pastAttempt.score || 0) / (pastAttempt.maxScore || 1)) * 100)}% Scored
                           </Typography>
                         </View>
                       )}
                     </View>
 
-                    {/* Title */}
                     <Typography weight="bold" color="primary" className="text-base leading-snug mb-1.5">
                       {test.name}
                     </Typography>
 
-                    {/* Meta Details Row */}
-                    <View className="flex-row items-center gap-2 mb-3 flex-wrap">
-                      <View className="flex-row items-center gap-1 bg-surface-secondary/70 px-2 py-0.5 rounded-md border border-border-subtle">
-                        <Clock size={11} color="#64748B" />
-                        <Typography variant="caption" className="text-slate-700 text-[10px] font-bold">
+                    <View className="flex-row items-center gap-2 mb-3.5">
+                      <View className="flex-row items-center gap-1">
+                        <Clock size={12} color="#64748B" />
+                        <Typography variant="caption" color="secondary" className="text-xs">
                           {timeStr}
                         </Typography>
                       </View>
-
-                      <View className="bg-surface-secondary/70 px-2 py-0.5 rounded-md border border-border-subtle">
-                        <Typography variant="caption" className="text-slate-700 text-[10px] font-bold">
-                          {qCount} Questions
-                        </Typography>
-                      </View>
-
-                      <View className="bg-surface-secondary/50 px-2 py-0.5 rounded-md">
-                        <Typography variant="caption" color="secondary" className="text-[10px]">
-                          Self-Paced
-                        </Typography>
-                      </View>
+                      <Typography variant="caption" color="secondary" className="text-xs">•</Typography>
+                      <Typography variant="caption" color="secondary" className="text-xs">
+                        {qCount} Questions
+                      </Typography>
+                      <Typography variant="caption" color="secondary" className="text-xs">•</Typography>
+                      <Typography variant="caption" color="secondary" className="text-xs">
+                        Unlimited Retakes
+                      </Typography>
                     </View>
 
-                    {/* Footer Action Bar */}
-                    <View className="flex-row items-center justify-between pt-2.5 border-t border-border-subtle/80">
-                      {pastAttempt ? (
-                        <View className="flex-1 mr-2">
-                          <Typography variant="caption" color="secondary" className="text-[10px]">
-                            Latest Performance:
-                          </Typography>
-                          <Typography weight="bold" className="text-xs text-primary">
-                            {pastAttempt.score} / {pastAttempt.maxScore} ({Math.round(((pastAttempt.score || 0) / (pastAttempt.maxScore || 1)) * 100)}%)
-                          </Typography>
-                        </View>
-                      ) : (
-                        <View className="flex-1 mr-2">
-                          <Typography variant="caption" color="secondary" className="text-[10px]">
-                            Status:
-                          </Typography>
-                          <Typography weight="bold" className="text-xs text-slate-500">
-                            Available anytime
-                          </Typography>
-                        </View>
-                      )}
+                    <View className="flex-row items-center justify-between pt-3 border-t border-slate-100">
+                      <Typography variant="caption" color="secondary" className="text-xs">
+                        {pastAttempt
+                          ? `Best: ${pastAttempt.score}/${pastAttempt.maxScore}`
+                          : "Available anytime"}
+                      </Typography>
 
                       <Button
                         size="sm"
@@ -1422,7 +1258,7 @@ export default function CoachingDashboard() {
                         tone="cobalt"
                         onPress={() => handleStartTest(test, false)}
                       >
-                        {pastAttempt ? "Retake Test 🔄" : "Start Test"}
+                        {pastAttempt ? "Retake Test" : "Start Test"}
                       </Button>
                     </View>
                   </View>
@@ -1436,19 +1272,9 @@ export default function CoachingDashboard() {
                 <Typography weight="bold" color="primary" className="text-sm mb-1 text-center">
                   No Practice Mock Tests Yet
                 </Typography>
-                <Typography variant="caption" color="secondary" className="text-center text-xs mb-3">
+                <Typography variant="caption" color="secondary" className="text-center text-xs">
                   Practice tests for {activeSubjectName} will appear here when configured.
                 </Typography>
-                {megaTestsList.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="glass"
-                    tone="cobalt"
-                    onPress={() => setActiveTab("mega")}
-                  >
-                    View Mega Exams ({megaTestsList.length})
-                  </Button>
-                )}
               </BentoCard>
             )}
           </MotiView>
@@ -1473,57 +1299,46 @@ export default function CoachingDashboard() {
                   <View
                     key={test.id}
                     className={clsx(
-                      "p-4 bg-white/95 rounded-3xl border shadow-sm",
-                      isSpecial ? "border-amber-400 bg-amber-50/40" : "border-white"
+                      "p-4 bg-white rounded-2xl border shadow-2xs",
+                      isSpecial ? "border-amber-400 bg-amber-50/30" : "border-slate-200/80"
                     )}
                   >
-                    {/* Header Badges & Live Status */}
-                    <View className="flex-row items-center justify-between flex-wrap gap-1.5 mb-2">
-                      <View className="flex-row items-center gap-1.5 flex-wrap flex-1">
-                        <View className="flex-row items-center gap-1 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/30">
-                          <Trophy size={11} color="#B45309" />
-                          <Typography variant="caption" weight="bold" className="text-amber-950 text-[10px] uppercase tracking-wider">
-                            Mega Exam • 1 Attempt
-                          </Typography>
-                        </View>
-
-                        {isProc && (
-                          <View className="flex-row items-center gap-1 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
-                            <Shield size={10} color="#4F46E5" />
-                            <Typography variant="caption" weight="bold" className="text-indigo-700 text-[10px]">
-                              Proctored
-                            </Typography>
-                          </View>
-                        )}
+                    {/* Clean Top Row */}
+                    <View className="flex-row items-center justify-between mb-1.5">
+                      <View className="flex-row items-center gap-1.5">
+                        <Trophy size={12} color="#B45309" />
+                        <Typography variant="caption" weight="bold" className="text-amber-800 text-[10px] uppercase tracking-wider">
+                          Mega Exam • 1 Attempt{isProc ? " • Proctored" : ""}
+                        </Typography>
                       </View>
 
                       {pastAttempt ? (
-                        <View className="bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                        <View className="bg-emerald-50 px-2.5 py-0.5 rounded-full">
                           <Typography variant="caption" weight="bold" className="text-emerald-700 text-[10px]">
                             Completed
                           </Typography>
                         </View>
                       ) : isSpecial ? (
-                        <View className="bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
-                          <Typography variant="caption" weight="bold" className="text-amber-950 text-[10px]">
-                            ⭐ Special Access
+                        <View className="bg-amber-100 px-2.5 py-0.5 rounded-full">
+                          <Typography variant="caption" weight="bold" className="text-amber-900 text-[10px]">
+                            Special Access
                           </Typography>
                         </View>
                       ) : accessStatus.status === "live" ? (
-                        <View className="bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200 flex-row items-center gap-1">
+                        <View className="bg-rose-50 px-2.5 py-0.5 rounded-full flex-row items-center gap-1">
                           <View className="w-1.5 h-1.5 rounded-full bg-rose-600" />
                           <Typography variant="caption" weight="bold" className="text-rose-700 text-[10px]">
                             LIVE NOW
                           </Typography>
                         </View>
                       ) : accessStatus.status === "upcoming" ? (
-                        <View className="bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
+                        <View className="bg-slate-100 px-2.5 py-0.5 rounded-full">
                           <Typography variant="caption" weight="bold" className="text-slate-600 text-[10px]">
                             Upcoming
                           </Typography>
                         </View>
                       ) : (
-                        <View className="bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
+                        <View className="bg-rose-50 px-2.5 py-0.5 rounded-full">
                           <Typography variant="caption" weight="bold" className="text-rose-700 text-[10px]">
                             Window Closed
                           </Typography>
@@ -1536,110 +1351,80 @@ export default function CoachingDashboard() {
                       {test.name}
                     </Typography>
 
-                    {/* Metadata Row */}
-                    <View className="flex-row items-center gap-2 mb-2 flex-wrap">
-                      <View className="flex-row items-center gap-1 bg-surface-secondary/70 px-2.5 py-0.5 rounded-full border border-border-subtle">
-                        <Clock size={11} color="#64748B" />
-                        <Typography variant="caption" className="text-slate-700 text-[10px] font-bold">
+                    {/* Clean Single Metadata Line */}
+                    <View className="flex-row items-center gap-2 flex-wrap mb-3">
+                      <View className="flex-row items-center gap-1">
+                        <Clock size={12} color="#64748B" />
+                        <Typography variant="caption" color="secondary" className="text-xs">
                           {timeStr}
                         </Typography>
                       </View>
-
-                      <View className="bg-surface-secondary/70 px-2.5 py-0.5 rounded-full border border-border-subtle">
-                        <Typography variant="caption" className="text-slate-700 text-[10px] font-bold">
-                          {qCount} Questions
-                        </Typography>
-                      </View>
-
+                      <Typography variant="caption" color="secondary" className="text-xs">•</Typography>
+                      <Typography variant="caption" color="secondary" className="text-xs">
+                        {qCount} Questions
+                      </Typography>
                       {test.scheduled_date && (
-                        <View className="flex-row items-center gap-1 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                          <Calendar size={10} color="#2563EB" />
-                          <Typography variant="caption" weight="bold" className="text-blue-800 text-[10px]">
-                            {test.scheduled_date} {test.scheduled_start_time ? `• ${test.scheduled_start_time}` : ""}{test.scheduled_end_time ? ` - ${test.scheduled_end_time}` : ""}
-                          </Typography>
-                        </View>
+                        <>
+                          <Typography variant="caption" color="secondary" className="text-xs">•</Typography>
+                          <View className="flex-row items-center gap-1">
+                            <Calendar size={11} color="#2563EB" />
+                            <Typography variant="caption" className="text-blue-700 text-xs font-medium">
+                              {test.scheduled_date}
+                              {test.scheduled_start_time ? `, ${test.scheduled_start_time}` : ""}
+                              {test.scheduled_end_time ? ` – ${test.scheduled_end_time}` : ""}
+                            </Typography>
+                          </View>
+                        </>
                       )}
                     </View>
 
                     {isSpecial && (
-                      <View className="flex-row items-center gap-1.5 bg-amber-100/90 border border-amber-300 p-2 rounded-xl mb-2">
+                      <View className="flex-row items-center gap-1.5 bg-amber-100/80 px-3 py-1.5 rounded-xl mb-3">
                         <Sparkles size={12} color="#B45309" />
-                        <Typography variant="caption" weight="bold" className="text-amber-950 text-[10px] flex-1">
+                        <Typography variant="caption" weight="bold" className="text-amber-950 text-[11px] flex-1">
                           Valid until {new Date(accessStatus.exception.valid_until).toLocaleDateString()} {new Date(accessStatus.exception.valid_until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                         </Typography>
                       </View>
                     )}
 
-                    {/* Footer Action Bar */}
-                    <View className="flex-row items-center justify-between pt-2.5 border-t border-slate-100">
+                    {/* Clean Footer */}
+                    <View className="flex-row items-center justify-between pt-3 border-t border-slate-100">
                       {pastAttempt ? (
-                        <View className="flex-1 mr-2">
-                          <Typography variant="caption" color="secondary" className="text-[10px]">
-                            Final Score:
+                        <>
+                          <Typography variant="caption" weight="bold" className="text-primary text-xs">
+                            Score: {pastAttempt.score}/{pastAttempt.maxScore} ({Math.round(((pastAttempt.score || 0) / (pastAttempt.maxScore || 1)) * 100)}%)
                           </Typography>
-                          <Typography weight="bold" className="text-xs text-primary">
-                            {pastAttempt.score} / {pastAttempt.maxScore} ({Math.round(((pastAttempt.score || 0) / (pastAttempt.maxScore || 1)) * 100)}%)
-                          </Typography>
-                        </View>
-                      ) : (
-                        <View className="flex-1 mr-2">
-                          <Typography variant="caption" color="secondary" className="text-[10px]">
-                            {isSpecial ? "Exception status:" : "Access status:"}
-                          </Typography>
-                          <Typography weight="bold" className="text-xs text-slate-500">
-                            {accessStatus.status === "upcoming"
-                              ? `Opens ${test.scheduled_start_time || "Scheduled"}`
-                              : accessStatus.status === "missed"
-                                ? "Window Closed"
-                                : isSpecial
-                                  ? "Authorized ⭐"
-                                  : accessStatus.status === "live"
-                                    ? "Exam In Session"
-                                    : "1 Attempt Only"}
-                          </Typography>
-                        </View>
-                      )}
-
-                      {pastAttempt ? (
-                        <Button
-                          size="sm"
-                          variant="glass"
-                          tone="cobalt"
-                          onPress={() => handleStartTest(test, true)}
-                        >
-                          View Results 📊
-                        </Button>
+                          <Button
+                            size="sm"
+                            variant="glass"
+                            tone="cobalt"
+                            onPress={() => handleStartTest(test, true)}
+                          >
+                            View Results
+                          </Button>
+                        </>
                       ) : accessStatus.status === "upcoming" ? (
-                        <Button
-                          size="sm"
-                          disabled
-                          variant="glass"
-                          tone="cobalt"
-                        >
-                          <Typography variant="caption" weight="bold" className="text-slate-600 text-[10px]">
-                            Upcoming ⏳
-                          </Typography>
-                        </Button>
+                        <Typography variant="caption" color="secondary" className="text-xs">
+                          Opens on {test.scheduled_date} at {test.scheduled_start_time || "scheduled time"}
+                        </Typography>
                       ) : accessStatus.status === "missed" ? (
-                        <Button
-                          size="sm"
-                          disabled
-                          variant="glass"
-                          tone="danger"
-                        >
-                          <Typography variant="caption" weight="bold" className="text-rose-700 text-[10px]">
-                            Window Closed ⛔
-                          </Typography>
-                        </Button>
+                        <Typography variant="caption" className="text-rose-600 text-xs font-medium">
+                          Exam window has ended
+                        </Typography>
                       ) : (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          tone={isSpecial ? "amber" : "emerald"}
-                          onPress={() => handleStartTest(test, false)}
-                        >
-                          {isSpecial ? "Start Exam (Special) 🚀" : "Start Mega Exam 🚀"}
-                        </Button>
+                        <>
+                          <Typography variant="caption" color="secondary" className="text-xs">
+                            {isSpecial ? "Special permission active" : "Ready to begin"}
+                          </Typography>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            tone={isSpecial ? "amber" : "emerald"}
+                            onPress={() => handleStartTest(test, false)}
+                          >
+                            {isSpecial ? "Start Exam" : "Start Mega Exam"}
+                          </Button>
+                        </>
                       )}
                     </View>
                   </View>
@@ -1653,19 +1438,9 @@ export default function CoachingDashboard() {
                 <Typography weight="bold" color="primary" className="text-sm mb-1 text-center">
                   No Mega Exams Scheduled
                 </Typography>
-                <Typography variant="caption" color="secondary" className="text-center text-xs mb-3">
+                <Typography variant="caption" color="secondary" className="text-center text-xs">
                   Proctored grand examinations and institutional mega tests will appear here.
                 </Typography>
-                {practiceMockTests.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="glass"
-                    tone="cobalt"
-                    onPress={() => setActiveTab("tests")}
-                  >
-                    Take a Practice Mock ({practiceMockTests.length})
-                  </Button>
-                )}
               </BentoCard>
             )}
           </MotiView>
@@ -1858,15 +1633,19 @@ export default function CoachingDashboard() {
             </View>
             {testAttempts.length > 0 ? (
               <View className="gap-2">
-                {testAttempts.map((attempt: any) => (
-                  <BentoCard key={attempt.testId || attempt.id} variant="secondary" padding="md" className="border border-border-subtle flex-row items-center bg-white shadow-xs">
+                {testAttempts.map((attempt: any, idx: number) => (
+                  <BentoCard key={attempt.id || `${attempt.testId}-${idx}`} variant="secondary" padding="md" className="border border-border-subtle flex-row items-center bg-white shadow-xs">
                     <View className="flex-1">
                       <Typography weight="bold" color="primary" className="text-xs mb-0.5">{attempt.testName}</Typography>
                       <Typography variant="caption" color="secondary" className="text-[10px]">{new Date(attempt.date || Date.now()).toLocaleDateString()}</Typography>
                     </View>
                     <View className="items-end">
-                      <Typography variant="heading" weight="bold" className="text-primary text-sm">{attempt.score}%</Typography>
-                      <Typography variant="caption" color="secondary" className="text-[9px]">Score</Typography>
+                      <Typography variant="heading" weight="bold" className="text-primary text-sm">
+                        {attempt.accuracy ?? Math.round(((attempt.score || 0) / (attempt.maxScore || 1)) * 100)}%
+                      </Typography>
+                      <Typography variant="caption" color="secondary" className="text-[9px]">
+                        {attempt.score}/{attempt.maxScore} Score
+                      </Typography>
                     </View>
                   </BentoCard>
                 ))}
@@ -1887,39 +1666,6 @@ export default function CoachingDashboard() {
           </MotiView>
         )}
       </ScrollView>
-
-      {/* In-App DRM Video Player Modal */}
-      <CoachingVideoPlayerModal
-        visible={videoModalVisible}
-        video={activeVideo}
-        chapter={activeVideoChapter}
-        isFreePreviewMode={!hasAccess}
-        onRequestAccess={() => {
-          setVideoModalVisible(false);
-          handleLockedItemPress("video", activeVideo?.title || "Video Lecture");
-        }}
-        onClose={() => {
-          setVideoModalVisible(false);
-          setActiveVideo(null);
-          setActiveVideoChapter(null);
-        }}
-        onVideoWatched={(videoId, newWatched, chapterProgress) => {
-          if (selectedSubjectId) {
-            fetchChapters(selectedSubjectId, true);
-          }
-        }}
-      />
-
-      {/* In-App Protected PDF Viewer Modal */}
-      <CoachingPDFViewerModal
-        visible={pdfModalVisible}
-        note={activePdfNote}
-        chapterName={activePdfChapterName}
-        onClose={() => {
-          setPdfModalVisible(false);
-          setActivePdfNote(null);
-        }}
-      />
 
       {/* Course Access Request Modal for Preview Mode */}
       <Modal

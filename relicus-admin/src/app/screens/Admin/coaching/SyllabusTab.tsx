@@ -1,14 +1,19 @@
 import React from "react";
 import {
+  Award,
   Book,
   ChevronDown,
   ChevronUp,
+  Clock,
+  Download,
   Edit2,
   ExternalLink,
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
+  ListOrdered,
   Plus,
+  Shield,
   Trash2,
   Video,
 } from "lucide-react";
@@ -16,9 +21,12 @@ import { ImageUpload } from "../../../components/ImageUpload";
 import { PDFUpload } from "../../../components/PDFUpload";
 import type {
   ChapterFormState,
+  ChapterTestFormState,
   NoteFormState,
   PracticeFormState,
+  QuestionFormState,
   SubjectFormState,
+  TopicFormState,
   VideoFormState,
 } from "./types";
 
@@ -50,6 +58,16 @@ interface SyllabusTabProps {
   onDeleteChapter: (chId: string, chName: string) => void;
   onMoveChapter: (subjectId: string, index: number, direction: "up" | "down") => void;
 
+  topicForm: TopicFormState;
+  setTopicForm: React.Dispatch<React.SetStateAction<TopicFormState>>;
+  editingTopicId: string | null;
+  setEditingTopicId: React.Dispatch<React.SetStateAction<string | null>>;
+  isAddingTopic: boolean;
+  setIsAddingTopic: React.Dispatch<React.SetStateAction<boolean>>;
+  onAddTopic: (e: React.FormEvent) => void;
+  onDeleteTopic: (topicId: string, title: string) => void;
+  onMoveTopic: (index: number, direction: "up" | "down") => void;
+
   videoForm: VideoFormState;
   setVideoForm: React.Dispatch<React.SetStateAction<VideoFormState>>;
   editingVideoId: string | null;
@@ -68,6 +86,30 @@ interface SyllabusTabProps {
   setIsAddingNote: React.Dispatch<React.SetStateAction<boolean>>;
   onAddNote: (e: React.FormEvent) => void;
   onDeleteNote: (noteId: string, noteTitle: string) => void;
+
+  chapterTestForm: ChapterTestFormState;
+  setChapterTestForm: React.Dispatch<React.SetStateAction<ChapterTestFormState>>;
+  editingChapterTestId: string | null;
+  setEditingChapterTestId: React.Dispatch<React.SetStateAction<string | null>>;
+  isAddingChapterTest: boolean;
+  setIsAddingChapterTest: React.Dispatch<React.SetStateAction<boolean>>;
+  selectedChapterTest: any | null;
+  setSelectedChapterTest: (test: any | null) => void;
+  refreshSelectedChapterTest: (testId: string) => void;
+  onAddChapterTest: (e: React.FormEvent) => void;
+  onDeleteChapterTest: (testId: string, testName: string) => void;
+  onMoveChapterTest: (index: number, direction: "up" | "down") => void;
+
+  questionForm: QuestionFormState;
+  setQuestionForm: React.Dispatch<React.SetStateAction<QuestionFormState>>;
+  editingQuestionId: string | null;
+  setEditingQuestionId: React.Dispatch<React.SetStateAction<string | null>>;
+  isAddingQuestion: boolean;
+  setIsAddingQuestion: React.Dispatch<React.SetStateAction<boolean>>;
+  onAddChapterTestQuestion: (e: React.FormEvent) => void;
+  onDeleteChapterTestQuestion: (qId: string) => void;
+  onDownloadTemplate: () => void;
+  onOpenBulkChapterTest: () => void;
 
   practiceForm: PracticeFormState;
   setPracticeForm: React.Dispatch<React.SetStateAction<PracticeFormState>>;
@@ -105,6 +147,15 @@ export function SyllabusTab({
   onAddChapter,
   onDeleteChapter,
   onMoveChapter,
+  topicForm,
+  setTopicForm,
+  editingTopicId,
+  setEditingTopicId,
+  isAddingTopic,
+  setIsAddingTopic,
+  onAddTopic,
+  onDeleteTopic,
+  onMoveTopic,
   videoForm,
   setVideoForm,
   editingVideoId,
@@ -122,6 +173,28 @@ export function SyllabusTab({
   setIsAddingNote,
   onAddNote,
   onDeleteNote,
+  chapterTestForm,
+  setChapterTestForm,
+  editingChapterTestId,
+  setEditingChapterTestId,
+  isAddingChapterTest,
+  setIsAddingChapterTest,
+  selectedChapterTest,
+  setSelectedChapterTest,
+  refreshSelectedChapterTest,
+  onAddChapterTest,
+  onDeleteChapterTest,
+  onMoveChapterTest,
+  questionForm,
+  setQuestionForm,
+  editingQuestionId,
+  setEditingQuestionId,
+  isAddingQuestion,
+  setIsAddingQuestion,
+  onAddChapterTestQuestion,
+  onDeleteChapterTestQuestion,
+  onDownloadTemplate,
+  onOpenBulkChapterTest,
   practiceForm,
   setPracticeForm,
   editingPracticeId,
@@ -468,6 +541,137 @@ export function SyllabusTab({
 
         {selectedChapter ? (
           <div className="space-y-6">
+            {/* Topics Section */}
+            <div className="space-y-2">
+              <div className="flex justify-between items-center border-b pb-1">
+                <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
+                  <ListOrdered className="h-3.5 w-3.5" /> Topics List
+                </span>
+                <button
+                  onClick={() => {
+                    setTopicForm({ id: "", title: "", description: "" });
+                    setEditingTopicId(null);
+                    setIsAddingTopic(prev => !prev);
+                  }}
+                  className="text-[10px] font-bold text-teal-600 hover:underline"
+                >
+                  {isAddingTopic && !editingTopicId ? "Close" : "+ Add Topic"}
+                </button>
+              </div>
+
+              {isAddingTopic && (
+                <form onSubmit={onAddTopic} className="p-3 border rounded-xl bg-slate-50/50 space-y-2 dark:bg-slate-800/40">
+                  <div className="flex justify-between items-center text-[10px] font-bold text-slate-500">
+                    <span>{editingTopicId ? "Edit Topic" : "New Topic"}</span>
+                    {editingTopicId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingTopic(false);
+                          setEditingTopicId(null);
+                          setTopicForm({ id: "", title: "", description: "" });
+                        }}
+                        className="text-slate-400 hover:text-slate-600 text-[9px]"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Topic Title (e.g. Schools of Thoughts)"
+                    value={topicForm.title}
+                    onChange={e => setTopicForm({ ...topicForm, title: e.target.value })}
+                    className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-900"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Optional short description..."
+                    value={topicForm.description}
+                    onChange={e => setTopicForm({ ...topicForm, description: e.target.value })}
+                    className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-900"
+                  />
+                  <div className="flex justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAddingTopic(false);
+                        setEditingTopicId(null);
+                        setTopicForm({ id: "", title: "", description: "" });
+                      }}
+                      className="px-2 py-0.5 text-[9px] border rounded"
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" className="px-2.5 py-0.5 text-[9px] bg-teal-600 text-white rounded font-bold">
+                      {editingTopicId ? "Update" : "Add"}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-1">
+                {(selectedChapter.topics || []).length === 0 ? (
+                  <p className="text-[11px] text-slate-400 py-1 italic">No topics added yet. Click + Add Topic.</p>
+                ) : (
+                  [...(selectedChapter.topics || [])]
+                    .sort((a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0))
+                    .map((tp: any, idx: number, arr: any[]) => (
+                      <div key={tp.id} className="group text-[11px] flex justify-between items-center py-1.5 border-b last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 px-1 rounded">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-2">
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => onMoveTopic(idx, "up")}
+                              className="p-0.5 text-slate-300 hover:text-teal-600 disabled:opacity-20"
+                            >
+                              <ChevronUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === arr.length - 1}
+                              onClick={() => onMoveTopic(idx, "down")}
+                              className="p-0.5 text-slate-300 hover:text-teal-600 disabled:opacity-20"
+                            >
+                              <ChevronDown className="h-3 w-3" />
+                            </button>
+                          </div>
+                          <span className="font-bold text-teal-700 shrink-0">{idx + 1}.</span>
+                          <div className="min-w-0">
+                            <span className="font-medium block truncate">{tp.title}</span>
+                            {tp.description && <span className="text-[9px] text-slate-400 block truncate">{tp.description}</span>}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTopicForm({ id: tp.id, title: tp.title, description: tp.description || "" });
+                              setEditingTopicId(tp.id);
+                              setIsAddingTopic(true);
+                            }}
+                            className="p-1 text-slate-400 hover:text-indigo-600"
+                            title="Edit Topic"
+                          >
+                            <Edit2 className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTopic(tp.id, tp.title)}
+                            className="p-1 text-slate-400 hover:text-rose-600"
+                            title="Delete Topic"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                )}
+              </div>
+            </div>
+
             {/* Videos Section */}
             <div className="space-y-2">
               <div className="flex justify-between items-center border-b pb-1">
@@ -476,7 +680,7 @@ export function SyllabusTab({
                 </span>
                 <button
                   onClick={() => {
-                    setVideoForm({ id: "", title: "", duration: "15:00", url: "", thumbnailUrl: "", isFreePreview: false });
+                    setVideoForm({ id: "", title: "", description: "", duration: "15:00", url: "", thumbnailUrl: "", isFreePreview: false });
                     setEditingVideoId(null);
                     setIsAddingVideo(prev => !prev);
                   }}
@@ -496,7 +700,7 @@ export function SyllabusTab({
                         onClick={() => {
                           setIsAddingVideo(false);
                           setEditingVideoId(null);
-                          setVideoForm({ id: "", title: "", duration: "15:00", url: "", thumbnailUrl: "", isFreePreview: false });
+                          setVideoForm({ id: "", title: "", description: "", duration: "15:00", url: "", thumbnailUrl: "", isFreePreview: false });
                         }}
                         className="text-slate-400 hover:text-slate-600 text-[9px]"
                       >
@@ -510,6 +714,13 @@ export function SyllabusTab({
                     placeholder="Video Title"
                     value={videoForm.title}
                     onChange={e => setVideoForm({ ...videoForm, title: e.target.value })}
+                    className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-900"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Video Description (optional)"
+                    value={videoForm.description}
+                    onChange={e => setVideoForm({ ...videoForm, description: e.target.value })}
                     className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-900"
                   />
                   <input
@@ -559,7 +770,7 @@ export function SyllabusTab({
                       onClick={() => {
                         setIsAddingVideo(false);
                         setEditingVideoId(null);
-                        setVideoForm({ id: "", title: "", duration: "15:00", url: "", thumbnailUrl: "", isFreePreview: false });
+                        setVideoForm({ id: "", title: "", description: "", duration: "15:00", url: "", thumbnailUrl: "", isFreePreview: false });
                       }}
                       className="px-2 py-0.5 text-[9px] border rounded"
                     >
@@ -586,7 +797,10 @@ export function SyllabusTab({
                             <Video className="w-3 h-3 text-slate-400" />
                           </div>
                         )}
-                        <span className="truncate font-medium">{v.title}</span>
+                        <div className="min-w-0">
+                          <span className="truncate font-medium block">{v.title}</span>
+                          {v.description && <span className="text-[9px] text-slate-400 truncate block">{v.description}</span>}
+                        </div>
                         {Boolean(v.is_free_preview) && (
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 shrink-0">
                             Free Demo 🎁
@@ -601,6 +815,7 @@ export function SyllabusTab({
                             setVideoForm({
                               id: v.id,
                               title: v.title,
+                              description: v.description || "",
                               duration: v.duration,
                               url: v.url,
                               thumbnailUrl: v.thumbnail_url || v.thumbnailUrl || "",
@@ -629,35 +844,35 @@ export function SyllabusTab({
               </div>
             </div>
 
-            {/* Notes Section */}
+            {/* Study Materials Section */}
             <div className="space-y-2">
               <div className="flex justify-between items-center border-b pb-1">
                 <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
-                  <FileText className="h-3.5 w-3.5" /> Revision Notes
+                  <FileText className="h-3.5 w-3.5" /> Study Materials
                 </span>
                 <button
                   onClick={() => {
-                    setNoteForm({ id: "", title: "", size: "1.5 MB", pdfUrl: "" });
+                    setNoteForm({ id: "", title: "", description: "", size: "1.5 MB", pdfUrl: "" });
                     setEditingNoteId(null);
                     setIsAddingNote(prev => !prev);
                   }}
                   className="text-[10px] font-bold text-teal-600 hover:underline"
                 >
-                  {isAddingNote && !editingNoteId ? "Close" : "+ Add Note"}
+                  {isAddingNote && !editingNoteId ? "Close" : "+ Add Material"}
                 </button>
               </div>
 
               {isAddingNote && (
                 <form onSubmit={onAddNote} className="p-3 border rounded-xl bg-slate-50/50 space-y-2 dark:bg-slate-800/40">
                   <div className="flex justify-between items-center text-[10px] font-bold text-slate-500">
-                    <span>{editingNoteId ? "Edit Revision Note" : "New Revision Note"}</span>
+                    <span>{editingNoteId ? "Edit Study Material" : "New Study Material"}</span>
                     {editingNoteId && (
                       <button
                         type="button"
                         onClick={() => {
                           setIsAddingNote(false);
                           setEditingNoteId(null);
-                          setNoteForm({ id: "", title: "", size: "1.5 MB", pdfUrl: "" });
+                          setNoteForm({ id: "", title: "", description: "", size: "1.5 MB", pdfUrl: "" });
                         }}
                         className="text-slate-400 hover:text-slate-600 text-[9px]"
                       >
@@ -667,19 +882,26 @@ export function SyllabusTab({
                   </div>
                   <div>
                     <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      Note Title
+                      Material Title
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Note Title (e.g. Thermodynamics Cheat Sheet)"
+                      placeholder="Title (e.g. Cognitive Psychology Notes)"
                       value={noteForm.title}
                       onChange={e => setNoteForm({ ...noteForm, title: e.target.value })}
                       className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-900"
                     />
                   </div>
+                  <input
+                    type="text"
+                    placeholder="Short description (optional)"
+                    value={noteForm.description}
+                    onChange={e => setNoteForm({ ...noteForm, description: e.target.value })}
+                    className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-900"
+                  />
                   <PDFUpload
-                    label="Upload Revision PDF"
+                    label="Upload Study PDF"
                     value={noteForm.pdfUrl}
                     maxSizeMB={2}
                     currentSizeDisplay={noteForm.size}
@@ -716,7 +938,7 @@ export function SyllabusTab({
                       onClick={() => {
                         setIsAddingNote(false);
                         setEditingNoteId(null);
-                        setNoteForm({ id: "", title: "", size: "1.5 MB", pdfUrl: "" });
+                        setNoteForm({ id: "", title: "", description: "", size: "1.5 MB", pdfUrl: "" });
                       }}
                       className="px-2 py-0.5 text-[9px] border rounded"
                     >
@@ -731,11 +953,14 @@ export function SyllabusTab({
 
               <div className="space-y-1">
                 {(selectedChapter.notes || []).length === 0 ? (
-                  <p className="text-[11px] text-slate-400 py-1 italic">No notes added yet.</p>
+                  <p className="text-[11px] text-slate-400 py-1 italic">No study materials added yet.</p>
                 ) : (
                   (selectedChapter.notes || []).map((n: any) => (
                     <div key={n.id} className="group text-[11px] flex justify-between items-center py-1 border-b last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 px-1 rounded">
-                      <span className="truncate pr-2">{n.title}</span>
+                      <div className="min-w-0 pr-2">
+                        <span className="truncate block font-medium">{n.title}</span>
+                        {n.description && <span className="text-[9px] text-slate-400 truncate block">{n.description}</span>}
+                      </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span className="text-slate-400 font-mono text-[10px]">{n.size}</span>
                         {(n.pdf_url || n.pdfUrl) && (
@@ -752,12 +977,12 @@ export function SyllabusTab({
                         <button
                           type="button"
                           onClick={() => {
-                            setNoteForm({ id: n.id, title: n.title, size: n.size, pdfUrl: n.pdf_url || n.pdfUrl || "" });
+                            setNoteForm({ id: n.id, title: n.title, description: n.description || "", size: n.size, pdfUrl: n.pdf_url || n.pdfUrl || "" });
                             setEditingNoteId(n.id);
                             setIsAddingNote(true);
                           }}
                           className="p-1 text-slate-400 hover:text-indigo-600"
-                          title="Edit Note"
+                          title="Edit Material"
                         >
                           <Edit2 className="h-3 w-3" />
                         </button>
@@ -765,7 +990,7 @@ export function SyllabusTab({
                           type="button"
                           onClick={() => onDeleteNote(n.id, n.title)}
                           className="p-1 text-slate-400 hover:text-rose-600"
-                          title="Delete Note"
+                          title="Delete Material"
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -776,31 +1001,380 @@ export function SyllabusTab({
               </div>
             </div>
 
-            {/* Practice Questions Section */}
+            {/* Chapter Tests Section (Unified Timed Post-Submission Tests) */}
             <div className="space-y-2">
               <div className="flex justify-between items-center border-b pb-1">
                 <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
-                  <Book className="h-3.5 w-3.5" /> PYQ & Practice
+                  <Award className="h-3.5 w-3.5 text-teal-600" /> Chapter Tests
                 </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={onOpenBulkPractice}
-                    className="flex items-center gap-1 px-2 py-0.5 text-[9px] bg-indigo-50 text-indigo-600 rounded-md font-bold hover:bg-indigo-100"
-                  >
-                    <FileSpreadsheet className="h-3 w-3" /> Import Excel
-                  </button>
-                  <button
-                    onClick={() => {
-                      setPracticeForm({ question: "", optionA: "", optionB: "", optionC: "", optionD: "", correctAnswer: 0, explanation: "", imageUrl: "" });
-                      setEditingPracticeId(null);
-                      setIsAddingPractice(prev => !prev);
-                    }}
-                    className="text-[10px] font-bold text-teal-600 hover:underline"
-                  >
-                    {isAddingPractice && !editingPracticeId ? "Close" : "+ Add Q"}
-                  </button>
-                </div>
+                <button
+                  onClick={() => {
+                    setChapterTestForm({
+                      id: "",
+                      name: "",
+                      description: "",
+                      durationHours: 0,
+                      durationMinutes: 15,
+                      isProctored: false,
+                    });
+                    setEditingChapterTestId(null);
+                    setIsAddingChapterTest(prev => !prev);
+                  }}
+                  className="text-[10px] font-bold text-teal-600 hover:underline"
+                >
+                  {isAddingChapterTest && !editingChapterTestId ? "Close" : "+ Add Test"}
+                </button>
               </div>
+
+              {isAddingChapterTest && (
+                <form onSubmit={onAddChapterTest} className="p-3 border rounded-xl bg-slate-50/50 space-y-2 dark:bg-slate-800/40">
+                  <div className="flex justify-between items-center text-[10px] font-bold text-slate-500">
+                    <span>{editingChapterTestId ? "Edit Chapter Test" : "New Chapter Test"}</span>
+                    {editingChapterTestId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingChapterTest(false);
+                          setEditingChapterTestId(null);
+                          setChapterTestForm({ id: "", name: "", description: "", durationHours: 0, durationMinutes: 15, isProctored: false });
+                        }}
+                        className="text-slate-400 hover:text-slate-600 text-[9px]"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Test Title (e.g. Topic 1: Schools of Thoughts Quiz)"
+                    value={chapterTestForm.name}
+                    onChange={e => setChapterTestForm({ ...chapterTestForm, name: e.target.value })}
+                    className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-900"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Scope / Description (e.g. Covers Topics 1–2)"
+                    value={chapterTestForm.description}
+                    onChange={e => setChapterTestForm({ ...chapterTestForm, description: e.target.value })}
+                    className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-900"
+                  />
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-semibold text-slate-500">Timer:</span>
+                    <div className="flex items-center border rounded-lg bg-white dark:bg-slate-900 px-1.5">
+                      <input
+                        type="number"
+                        min="0"
+                        max="12"
+                        value={chapterTestForm.durationHours}
+                        onChange={e => setChapterTestForm({ ...chapterTestForm, durationHours: Math.max(0, parseInt(e.target.value) || 0) })}
+                        className="w-10 p-1 text-[10px] text-center font-bold bg-transparent outline-none"
+                      />
+                      <span className="text-[9px] text-slate-400">hr</span>
+                    </div>
+                    <div className="flex items-center border rounded-lg bg-white dark:bg-slate-900 px-1.5">
+                      <input
+                        type="number"
+                        min="1"
+                        max="59"
+                        value={chapterTestForm.durationMinutes}
+                        onChange={e => setChapterTestForm({ ...chapterTestForm, durationMinutes: Math.max(1, Math.min(59, parseInt(e.target.value) || 1)) })}
+                        className="w-10 p-1 text-[10px] text-center font-bold bg-transparent outline-none"
+                      />
+                      <span className="text-[9px] text-slate-400">min</span>
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer select-none pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={chapterTestForm.isProctored}
+                      onChange={e => setChapterTestForm({ ...chapterTestForm, isProctored: e.target.checked })}
+                      className="rounded text-teal-600 h-3.5 w-3.5"
+                    />
+                    <span className="text-[10px] text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                      <Shield className="w-3 h-3 text-indigo-600" /> Proctored Mode (optional)
+                    </span>
+                  </label>
+                  <div className="flex justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAddingChapterTest(false);
+                        setEditingChapterTestId(null);
+                      }}
+                      className="px-2 py-0.5 text-[9px] border rounded"
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" className="px-2.5 py-0.5 text-[9px] bg-teal-600 text-white rounded font-bold">
+                      {editingChapterTestId ? "Update" : "Save Test"}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-1.5">
+                {(selectedChapter.chapterTests || []).length === 0 ? (
+                  <p className="text-[11px] text-slate-400 py-1 italic">No chapter tests added yet. Click + Add Test.</p>
+                ) : (
+                  [...(selectedChapter.chapterTests || [])]
+                    .sort((a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0))
+                    .map((ct: any, idx: number, arr: any[]) => {
+                      const mins = Math.max(1, Math.round((ct.duration || 600) / 60));
+                      const isSel = selectedChapterTest?.id === ct.id;
+
+                      return (
+                        <div
+                          key={ct.id}
+                          className={`p-2 rounded-xl border text-[11px] transition-colors ${
+                            isSel
+                              ? "border-teal-500 bg-teal-50/40 dark:bg-teal-950/20"
+                              : "border-slate-200 dark:border-slate-800 hover:bg-slate-50/60"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => onMoveChapterTest(idx, "up")}
+                                className="p-0.5 text-slate-300 hover:text-teal-600 disabled:opacity-20"
+                              >
+                                <ChevronUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === arr.length - 1}
+                                onClick={() => onMoveChapterTest(idx, "down")}
+                                className="p-0.5 text-slate-300 hover:text-teal-600 disabled:opacity-20"
+                              >
+                                <ChevronDown className="h-3 w-3" />
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedChapterTest(ct);
+                                refreshSelectedChapterTest(ct.id);
+                              }}
+                              className="flex-1 text-left font-bold text-slate-800 dark:text-slate-100 truncate"
+                            >
+                              {ct.name}
+                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="text-[9px] text-slate-400 font-mono flex items-center gap-0.5">
+                                <Clock className="w-2.5 h-2.5" /> {mins}m • {ct.questions_count ?? ct.questions?.length ?? 0}Q
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const totSec = ct.duration || 900;
+                                  setChapterTestForm({
+                                    id: ct.id,
+                                    name: ct.name,
+                                    description: ct.description || "",
+                                    durationHours: Math.floor(totSec / 3600),
+                                    durationMinutes: Math.max(1, Math.floor((totSec % 3600) / 60)),
+                                    isProctored: Boolean(ct.is_proctored),
+                                  });
+                                  setEditingChapterTestId(ct.id);
+                                  setIsAddingChapterTest(true);
+                                }}
+                                className="p-1 text-slate-400 hover:text-indigo-600"
+                                title="Edit Test"
+                              >
+                                <Edit2 className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteChapterTest(ct.id, ct.name)}
+                                className="p-1 text-slate-400 hover:text-rose-600"
+                                title="Delete Test"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+
+              {/* Selected Chapter Test Questions Sub-Builder */}
+              {selectedChapterTest && (
+                <div className="mt-3 p-3 rounded-2xl border border-teal-200 bg-teal-50/20 dark:border-teal-900/50 space-y-2.5">
+                  <div className="flex items-center justify-between flex-wrap gap-1">
+                    <span className="text-[11px] font-bold text-teal-800 dark:text-teal-300 truncate">
+                      Questions: {selectedChapterTest.name}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={onDownloadTemplate}
+                        className="px-1.5 py-0.5 text-[9px] border rounded bg-white text-slate-600 hover:bg-slate-50 flex items-center gap-0.5"
+                      >
+                        <Download className="w-2.5 h-2.5" /> Template
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onOpenBulkChapterTest}
+                        className="px-1.5 py-0.5 text-[9px] bg-indigo-600 text-white rounded font-bold flex items-center gap-0.5"
+                      >
+                        <FileSpreadsheet className="w-2.5 h-2.5" /> Excel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuestionForm({ question: "", optionA: "", optionB: "", optionC: "", optionD: "", correctAnswer: 0, explanation: "", topic: "", imageUrl: "" });
+                          setEditingQuestionId(null);
+                          setIsAddingQuestion(prev => !prev);
+                        }}
+                        className="px-2 py-0.5 text-[9px] bg-teal-600 text-white rounded font-bold"
+                      >
+                        {isAddingQuestion && !editingQuestionId ? "Close" : "+ Add Q"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {isAddingQuestion && (
+                    <form onSubmit={onAddChapterTestQuestion} className="p-2.5 border rounded-xl bg-white dark:bg-slate-900 space-y-2">
+                      <input
+                        type="text"
+                        required
+                        placeholder="Question text"
+                        value={questionForm.question}
+                        onChange={e => setQuestionForm({ ...questionForm, question: e.target.value })}
+                        className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-800"
+                      />
+                      <div className="grid grid-cols-2 gap-1">
+                        <input type="text" required placeholder="Option A" value={questionForm.optionA} onChange={e => setQuestionForm({ ...questionForm, optionA: e.target.value })} className="border p-1 text-[9px] rounded" />
+                        <input type="text" required placeholder="Option B" value={questionForm.optionB} onChange={e => setQuestionForm({ ...questionForm, optionB: e.target.value })} className="border p-1 text-[9px] rounded" />
+                        <input type="text" required placeholder="Option C" value={questionForm.optionC} onChange={e => setQuestionForm({ ...questionForm, optionC: e.target.value })} className="border p-1 text-[9px] rounded" />
+                        <input type="text" required placeholder="Option D" value={questionForm.optionD} onChange={e => setQuestionForm({ ...questionForm, optionD: e.target.value })} className="border p-1 text-[9px] rounded" />
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        <select
+                          value={questionForm.correctAnswer}
+                          onChange={e => setQuestionForm({ ...questionForm, correctAnswer: Number(e.target.value) })}
+                          className="border p-1 text-[10px] rounded bg-white dark:bg-slate-800"
+                        >
+                          <option value={0}>Correct: A</option>
+                          <option value={1}>Correct: B</option>
+                          <option value={2}>Correct: C</option>
+                          <option value={3}>Correct: D</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Topic Tag (optional)"
+                          value={questionForm.topic}
+                          onChange={e => setQuestionForm({ ...questionForm, topic: e.target.value })}
+                          className="border p-1 text-[10px] rounded bg-white dark:bg-slate-800"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Explanation (shown after submit)"
+                        value={questionForm.explanation}
+                        onChange={e => setQuestionForm({ ...questionForm, explanation: e.target.value })}
+                        className="w-full rounded-lg border p-1.5 text-[10px] bg-white dark:bg-slate-800"
+                      />
+                      <ImageUpload
+                        value={questionForm.imageUrl}
+                        onChange={(url) => setQuestionForm(prev => ({ ...prev, imageUrl: url }))}
+                        label="Question Diagram (Optional)"
+                      />
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingQuestion(false);
+                            setEditingQuestionId(null);
+                          }}
+                          className="px-2 py-0.5 text-[9px] border rounded"
+                        >
+                          Cancel
+                        </button>
+                        <button type="submit" className="px-2.5 py-0.5 text-[9px] bg-teal-600 text-white rounded font-bold">
+                          {editingQuestionId ? "Update Q" : "Save Q"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  <div className="space-y-1 max-h-52 overflow-y-auto">
+                    {(selectedChapterTest.questions || []).length === 0 ? (
+                      <p className="text-[10px] text-slate-400 italic text-center py-2">No questions in this test yet.</p>
+                    ) : (
+                      (selectedChapterTest.questions || []).map((q: any, i: number) => (
+                        <div key={q.id || i} className="flex items-center justify-between text-[10px] p-1.5 rounded bg-white dark:bg-slate-900 border">
+                          <span className="truncate flex-1 pr-2">
+                            <strong className="text-teal-700">Q{i + 1}:</strong> {q.question}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setQuestionForm({
+                                  question: q.question,
+                                  optionA: q.options?.[0] || "",
+                                  optionB: q.options?.[1] || "",
+                                  optionC: q.options?.[2] || "",
+                                  optionD: q.options?.[3] || "",
+                                  correctAnswer: q.correct_answer ?? q.correctAnswer ?? 0,
+                                  explanation: q.explanation || "",
+                                  topic: q.topic || "",
+                                  imageUrl: q.image_url || q.imageUrl || "",
+                                });
+                                setEditingQuestionId(q.id);
+                                setIsAddingQuestion(true);
+                              }}
+                              className="p-0.5 text-slate-400 hover:text-indigo-600"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteChapterTestQuestion(q.id)}
+                              className="p-0.5 text-slate-400 hover:text-rose-600"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Legacy Practice Questions (Only shown if unmigrated legacy questions exist) */}
+            {(selectedChapter.practiceQuestions || []).length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-dashed">
+                <div className="flex justify-between items-center border-b pb-1">
+                  <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
+                    <Book className="h-3.5 w-3.5" /> Legacy Practice Bank ({selectedChapter.practiceQuestions.length})
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={onOpenBulkPractice}
+                      className="flex items-center gap-1 px-2 py-0.5 text-[9px] bg-indigo-50 text-indigo-600 rounded-md font-bold hover:bg-indigo-100"
+                    >
+                      <FileSpreadsheet className="h-3 w-3" /> Import Excel
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPracticeForm({ question: "", optionA: "", optionB: "", optionC: "", optionD: "", correctAnswer: 0, explanation: "", imageUrl: "" });
+                        setEditingPracticeId(null);
+                        setIsAddingPractice(prev => !prev);
+                      }}
+                      className="text-[10px] font-bold text-teal-600 hover:underline"
+                    >
+                      {isAddingPractice && !editingPracticeId ? "Close" : "+ Add Q"}
+                    </button>
+                  </div>
+                </div>
 
               {isAddingPractice && (
                 <form onSubmit={onAddPractice} className="p-3 border rounded-xl bg-slate-50/50 space-y-2 dark:bg-slate-800/40">
@@ -925,7 +1499,8 @@ export function SyllabusTab({
                   ))
                 )}
               </div>
-            </div>
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-xs text-slate-400">Select a chapter to configure videos, notes, and assignments.</p>

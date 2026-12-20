@@ -327,10 +327,12 @@ export function MockTestsTab({
         )}
 
         <div className="space-y-2">
-          {(selectedExam.mockTests || []).length === 0 ? (
+          {(selectedExam.mockTests || []).filter((t: any) => !t.chapter_id && t.test_type !== "chapter").length === 0 ? (
             <p className="text-xs text-slate-400 py-4 text-center">No tests yet. Click + to create one.</p>
           ) : (
-            (selectedExam.mockTests || []).map((t: any) => {
+            (selectedExam.mockTests || [])
+              .filter((t: any) => !t.chapter_id && t.test_type !== "chapter")
+              .map((t: any) => {
               const totSec = t.duration || 5400;
               const h = Math.floor(totSec / 3600);
               const m = Math.floor((totSec % 3600) / 60);

@@ -151,7 +151,7 @@ export default function Home() {
     () => [
       {
         title: "Entrance Coaching",
-        subtitle: "CUET, JEE, NEET prep",
+        subtitle: "CUET PG, UGC-NET & Psychology prep",
         cta: "Start Learning",
         route: "/(tabs)/learning",
         gradient: ["#FFFFFF", "#EBF3FF", "#DBEAFE"] as const,
@@ -209,7 +209,7 @@ export default function Home() {
     () => [
       {
         title: "Entrance Coaching",
-        subtitle: "CUET, JEE, NEET video lessons, notes & mock tests",
+        subtitle: "CUET PG, UGC-NET Psychology video lessons, notes & mock tests",
         cta: "Start Learning",
         route: "/(tabs)/learning",
         bg: "#F3F6FF",

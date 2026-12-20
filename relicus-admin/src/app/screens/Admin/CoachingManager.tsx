@@ -29,6 +29,7 @@ import type {
   AnnouncementFormState,
   CategoryFormState,
   ChapterFormState,
+  ChapterTestFormState,
   EmailBlastData,
   ExamFormState,
   LiveFormState,
@@ -37,6 +38,7 @@ import type {
   PracticeFormState,
   QuestionFormState,
   SubjectFormState,
+  TopicFormState,
   VideoFormState,
 } from "./coaching/types";
 
@@ -136,9 +138,11 @@ export function CoachingManager() {
     color: "bg-blue-500",
   });
   const [chapterForm, setChapterForm] = useState<ChapterFormState>({ id: "", name: "" });
+  const [topicForm, setTopicForm] = useState<TopicFormState>({ id: "", title: "", description: "" });
   const [videoForm, setVideoForm] = useState<VideoFormState>({
     id: "",
     title: "",
+    description: "",
     duration: "15:00",
     url: "",
     thumbnailUrl: "",
@@ -147,9 +151,19 @@ export function CoachingManager() {
   const [noteForm, setNoteForm] = useState<NoteFormState>({
     id: "",
     title: "",
+    description: "",
     size: "1.5 MB",
     pdfUrl: "",
   });
+  const [chapterTestForm, setChapterTestForm] = useState<ChapterTestFormState>({
+    id: "",
+    name: "",
+    description: "",
+    durationHours: 0,
+    durationMinutes: 15,
+    isProctored: false,
+  });
+  const [selectedChapterTest, setSelectedChapterTest] = useState<any | null>(null);
   const [practiceForm, setPracticeForm] = useState<PracticeFormState>({
     question: "",
     optionA: "",
@@ -205,8 +219,10 @@ export function CoachingManager() {
   // Toggle modes
   const [isAddingSubject, setIsAddingSubject] = useState(false);
   const [isAddingChapter, setIsAddingChapter] = useState(false);
+  const [isAddingTopic, setIsAddingTopic] = useState(false);
   const [isAddingVideo, setIsAddingVideo] = useState(false);
   const [isAddingNote, setIsAddingNote] = useState(false);
+  const [isAddingChapterTest, setIsAddingChapterTest] = useState(false);
   const [isAddingPractice, setIsAddingPractice] = useState(false);
   const [isAddingMock, setIsAddingMock] = useState(false);
   const [isAddingQuestion, setIsAddingQuestion] = useState(false);
@@ -215,8 +231,10 @@ export function CoachingManager() {
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
+  const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
   const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingChapterTestId, setEditingChapterTestId] = useState<string | null>(null);
   const [editingPracticeId, setEditingPracticeId] = useState<string | null>(null);
   const [editingMockId, setEditingMockId] = useState<string | null>(null);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
@@ -225,7 +243,7 @@ export function CoachingManager() {
 
   // Bulk Excel Question Upload States
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
-  const [bulkTarget, setBulkTarget] = useState<"mock" | "practice">("mock");
+  const [bulkTarget, setBulkTarget] = useState<"mock" | "practice" | "chapter-test">("mock");
   const [parsedQuestions, setParsedQuestions] = useState<any[]>([]);
   const [bulkFileName, setBulkFileName] = useState("");
   const [isImporting, setIsImporting] = useState(false);
@@ -673,22 +691,61 @@ export function CoachingManager() {
 
   const refreshSelectedChapter = async (chapterId: string) => {
     try {
-      const [{ data: vData }, { data: nData }, { data: pData }] = await Promise.all([
+      const [vRes, nRes, pRes, tpRes, ctRes] = await Promise.allSettled([
         supabase.from("coaching_videos").select("*").eq("chapter_id", chapterId),
         supabase.from("coaching_notes").select("*").eq("chapter_id", chapterId),
         supabase.from("coaching_practice_questions").select("*").eq("chapter_id", chapterId),
+        supabase.from("coaching_topics").select("*").eq("chapter_id", chapterId),
+        supabase.from("coaching_mock_tests").select("*, questions:coaching_mock_questions(id)").eq("chapter_id", chapterId),
       ]);
+
+      const sortOrd = (arr: any[]) => [...arr].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+      const vData = vRes.status === "fulfilled" ? sortOrd(vRes.value.data || []) : [];
+      const nData = nRes.status === "fulfilled" ? sortOrd(nRes.value.data || []) : [];
+      const pData = pRes.status === "fulfilled" ? (pRes.value.data || []) : [];
+      const tpData = tpRes.status === "fulfilled" && !tpRes.value.error ? sortOrd(tpRes.value.data || []) : [];
+      const ctData =
+        ctRes.status === "fulfilled" && !ctRes.value.error
+          ? sortOrd(
+              (ctRes.value.data || []).map((t: any) => ({
+                ...t,
+                questions_count: t.questions ? t.questions.length : (t.questions_count || 0),
+              }))
+            )
+          : [];
+
       setSelectedChapter((prev: any) => {
         if (!prev || prev.id !== chapterId) return prev;
         return {
           ...prev,
-          videos: vData || [],
-          notes: nData || [],
-          practiceQuestions: pData || [],
+          topics: tpData,
+          videos: vData,
+          notes: nData,
+          chapterTests: ctData,
+          practiceQuestions: pData,
         };
       });
     } catch (e) {
       console.error("Error refreshing chapter resources:", e);
+    }
+  };
+
+  const refreshSelectedChapterTest = async (testId: string) => {
+    try {
+      const { data: qData } = await supabase
+        .from("coaching_mock_questions")
+        .select("*")
+        .eq("mock_test_id", testId);
+      setSelectedChapterTest((prev: any) => {
+        if (!prev || prev.id !== testId) return prev;
+        return {
+          ...prev,
+          questions: qData || [],
+          questions_count: (qData || []).length,
+        };
+      });
+    } catch (e) {
+      console.error("Error refreshing chapter test questions:", e);
     }
   };
 
@@ -801,6 +858,7 @@ export function CoachingManager() {
     fillExamForm(ex);
     setSelectedSubject(null);
     setSelectedChapter(null);
+    setSelectedChapterTest(null);
     setSelectedMockTest(null);
     setViewMode("exam");
   };
@@ -1320,6 +1378,369 @@ export function CoachingManager() {
     }
   };
 
+  // ── Topic Operations ──────────────────────────────────────────────────────
+  const handleAddTopic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedChapter) return;
+
+    const currentTopicId = editingTopicId;
+    const tTitle = topicForm.title.trim();
+    const tDesc = topicForm.description.trim();
+    if (!tTitle) return;
+
+    const existingTopics = selectedChapter.topics || [];
+
+    if (currentTopicId) {
+      setSelectedChapter((prev: any) => ({
+        ...prev,
+        topics: (prev?.topics || []).map((tp: any) =>
+          tp.id === currentTopicId ? { ...tp, title: tTitle, description: tDesc } : tp
+        ),
+      }));
+      setSuccess("Topic updated.");
+    } else {
+      const topicId = topicForm.id || `tp-${Math.random().toString(36).substr(2, 9)}`;
+      const newTopic = {
+        id: topicId,
+        chapter_id: selectedChapter.id,
+        title: tTitle,
+        description: tDesc,
+        order_index: existingTopics.length,
+      };
+      setSelectedChapter((prev: any) => ({
+        ...prev,
+        topics: [...(prev?.topics || []), newTopic],
+      }));
+      setSuccess("Topic added to chapter.");
+
+      setIsAddingTopic(false);
+      setEditingTopicId(null);
+      setTopicForm({ id: "", title: "", description: "" });
+
+      try {
+        const { error: tpErr } = await supabase.from("coaching_topics").insert(newTopic);
+        if (tpErr) throw tpErr;
+        refreshSelectedChapter(selectedChapter.id);
+      } catch (err: any) {
+        setError(err.message);
+        refreshSelectedChapter(selectedChapter.id);
+      }
+      return;
+    }
+
+    setIsAddingTopic(false);
+    setEditingTopicId(null);
+    setTopicForm({ id: "", title: "", description: "" });
+
+    try {
+      const { error: tpErr } = await supabase
+        .from("coaching_topics")
+        .update({ title: tTitle, description: tDesc })
+        .eq("id", currentTopicId);
+      if (tpErr) throw tpErr;
+      refreshSelectedChapter(selectedChapter.id);
+    } catch (err: any) {
+      setError(err.message);
+      refreshSelectedChapter(selectedChapter.id);
+    }
+  };
+
+  const handleDeleteTopic = async (topicId: string, title: string) => {
+    if (!window.confirm(`Delete topic "${title}"?`)) return;
+    setSelectedChapter((prev: any) => ({
+      ...prev,
+      topics: (prev?.topics || []).filter((tp: any) => tp.id !== topicId),
+    }));
+    setSuccess("Topic deleted.");
+    try {
+      const { error: delErr } = await supabase.from("coaching_topics").delete().eq("id", topicId);
+      if (delErr) throw delErr;
+      if (selectedChapter) refreshSelectedChapter(selectedChapter.id);
+    } catch (err: any) {
+      setError("Failed to delete topic: " + err.message);
+      if (selectedChapter) refreshSelectedChapter(selectedChapter.id);
+    }
+  };
+
+  const handleMoveTopic = async (index: number, direction: "up" | "down") => {
+    if (!selectedChapter) return;
+    const list = [...(selectedChapter.topics || [])].sort(
+      (a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0)
+    );
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= list.length) return;
+
+    const itemA = list[index];
+    const itemB = list[targetIndex];
+    list[index] = itemB;
+    list[targetIndex] = itemA;
+    const updated = list.map((tp: any, idx: number) => ({ ...tp, order_index: idx }));
+
+    setSelectedChapter((prev: any) => (prev ? { ...prev, topics: updated } : prev));
+    try {
+      await Promise.all([
+        supabase.from("coaching_topics").update({ order_index: targetIndex }).eq("id", itemA.id),
+        supabase.from("coaching_topics").update({ order_index: index }).eq("id", itemB.id),
+      ]);
+    } catch (err: any) {
+      console.error("Failed to reorder topics:", err);
+      refreshSelectedChapter(selectedChapter.id);
+    }
+  };
+
+  // ── Chapter Test Operations ───────────────────────────────────────────────
+  const handleAddChapterTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedExam || !selectedChapter) return;
+
+    const currentId = editingChapterTestId;
+    const tName = chapterTestForm.name.trim();
+    const tDesc = chapterTestForm.description.trim();
+    const tDuration =
+      (Number(chapterTestForm.durationHours || 0) * 60 + Number(chapterTestForm.durationMinutes || 0)) * 60 || 900;
+    const tProc = Boolean(chapterTestForm.isProctored);
+    const existingList = selectedChapter.chapterTests || [];
+
+    if (currentId) {
+      const patch = { name: tName, description: tDesc, duration: tDuration, is_proctored: tProc };
+      setSelectedChapter((prev: any) => ({
+        ...prev,
+        chapterTests: (prev?.chapterTests || []).map((ct: any) => (ct.id === currentId ? { ...ct, ...patch } : ct)),
+      }));
+      if (selectedChapterTest?.id === currentId) {
+        setSelectedChapterTest((prev: any) => (prev ? { ...prev, ...patch } : prev));
+      }
+      setSuccess("Chapter test updated.");
+      setIsAddingChapterTest(false);
+      setEditingChapterTestId(null);
+
+      try {
+        const { error: uErr } = await supabase.from("coaching_mock_tests").update(patch).eq("id", currentId);
+        if (uErr) throw uErr;
+        refreshSelectedChapter(selectedChapter.id);
+      } catch (err: any) {
+        setError(err.message);
+        refreshSelectedChapter(selectedChapter.id);
+      }
+      return;
+    }
+
+    const testId = chapterTestForm.id || `ch-test-${Math.random().toString(36).substr(2, 9)}`;
+    const newTest = {
+      id: testId,
+      exam_id: selectedExam.id,
+      subject_id: selectedSubject?.id || null,
+      chapter_id: selectedChapter.id,
+      name: tName,
+      description: tDesc,
+      type: "chapter",
+      duration: tDuration,
+      questions_count: 0,
+      test_type: "chapter",
+      attempt_type: "multiple",
+      is_proctored: tProc,
+      test_category: "mock",
+      order_index: existingList.length,
+    };
+
+    setSelectedChapter((prev: any) => ({
+      ...prev,
+      chapterTests: [...(prev?.chapterTests || []), newTest],
+    }));
+    setSelectedChapterTest({ ...newTest, questions: [] });
+    setSuccess("Chapter test created! Add questions below.");
+    setIsAddingChapterTest(false);
+    setEditingChapterTestId(null);
+
+    try {
+      const { error: iErr } = await supabase.from("coaching_mock_tests").insert(newTest);
+      if (iErr) throw iErr;
+      refreshSelectedChapter(selectedChapter.id);
+    } catch (err: any) {
+      setError(err.message);
+      refreshSelectedChapter(selectedChapter.id);
+    }
+  };
+
+  const handleDeleteChapterTest = async (testId: string, testName: string) => {
+    if (!window.confirm(`Delete chapter test "${testName}" and all its questions?`)) return;
+    setSelectedChapter((prev: any) => ({
+      ...prev,
+      chapterTests: (prev?.chapterTests || []).filter((ct: any) => ct.id !== testId),
+    }));
+    if (selectedChapterTest?.id === testId) setSelectedChapterTest(null);
+    setSuccess("Chapter test deleted.");
+
+    try {
+      const { error: dErr } = await supabase.from("coaching_mock_tests").delete().eq("id", testId);
+      if (dErr) throw dErr;
+      if (selectedChapter) refreshSelectedChapter(selectedChapter.id);
+    } catch (err: any) {
+      setError("Failed to delete chapter test: " + err.message);
+      if (selectedChapter) refreshSelectedChapter(selectedChapter.id);
+    }
+  };
+
+  const handleMoveChapterTest = async (index: number, direction: "up" | "down") => {
+    if (!selectedChapter) return;
+    const list = [...(selectedChapter.chapterTests || [])].sort(
+      (a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0)
+    );
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= list.length) return;
+
+    const itemA = list[index];
+    const itemB = list[targetIndex];
+    list[index] = itemB;
+    list[targetIndex] = itemA;
+    const updated = list.map((ct: any, idx: number) => ({ ...ct, order_index: idx }));
+
+    setSelectedChapter((prev: any) => (prev ? { ...prev, chapterTests: updated } : prev));
+    try {
+      await Promise.all([
+        supabase.from("coaching_mock_tests").update({ order_index: targetIndex }).eq("id", itemA.id),
+        supabase.from("coaching_mock_tests").update({ order_index: index }).eq("id", itemB.id),
+      ]);
+    } catch (err: any) {
+      console.error("Failed to reorder chapter tests:", err);
+      refreshSelectedChapter(selectedChapter.id);
+    }
+  };
+
+  const handleAddChapterTestQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedExam || !selectedChapterTest) return;
+
+    const currentQId = editingQuestionId;
+    const qText = questionForm.question;
+    const qOptions = [questionForm.optionA, questionForm.optionB, questionForm.optionC, questionForm.optionD];
+    const qCorrect = questionForm.correctAnswer;
+    const qExpl = questionForm.explanation;
+    const qTopic = questionForm.topic;
+    const qImageUrl = questionForm.imageUrl || "";
+
+    if (currentQId) {
+      setSelectedChapterTest((prev: any) => ({
+        ...prev,
+        questions: (prev?.questions || []).map((q: any) =>
+          q.id === currentQId
+            ? { ...q, question: qText, options: qOptions, correct_answer: qCorrect, explanation: qExpl, topic: qTopic, image_url: qImageUrl }
+            : q
+        ),
+      }));
+      setSuccess("Question updated.");
+    } else {
+      const tempId = `ctq-${Math.random().toString(36).substr(2, 9)}`;
+      const newQ = {
+        id: tempId,
+        mock_test_id: selectedChapterTest.id,
+        question: qText,
+        options: qOptions,
+        correct_answer: qCorrect,
+        explanation: qExpl,
+        subject: selectedSubject?.name || selectedExam.subjects?.[0]?.name || "General",
+        topic: qTopic,
+        image_url: qImageUrl,
+      };
+      setSelectedChapterTest((prev: any) => ({
+        ...prev,
+        questions: [...(prev?.questions || []), newQ],
+        questions_count: (prev?.questions_count || prev?.questions?.length || 0) + 1,
+      }));
+      setSuccess("Question added to chapter test.");
+    }
+
+    setIsAddingQuestion(false);
+    setEditingQuestionId(null);
+    setQuestionForm({
+      question: "",
+      optionA: "",
+      optionB: "",
+      optionC: "",
+      optionD: "",
+      correctAnswer: 0,
+      explanation: "",
+      topic: "",
+      imageUrl: "",
+    });
+
+    try {
+      if (currentQId) {
+        const { error: qErr } = await supabase
+          .from("coaching_mock_questions")
+          .update({
+            question: qText,
+            options: qOptions,
+            correct_answer: qCorrect,
+            explanation: qExpl,
+            topic: qTopic,
+            image_url: qImageUrl,
+          })
+          .eq("id", currentQId);
+        if (qErr) throw qErr;
+      } else {
+        const { error: qErr } = await supabase.from("coaching_mock_questions").insert({
+          mock_test_id: selectedChapterTest.id,
+          question: qText,
+          options: qOptions,
+          correct_answer: qCorrect,
+          explanation: qExpl,
+          subject: selectedSubject?.name || selectedExam.subjects?.[0]?.name || "General",
+          topic: qTopic,
+          image_url: qImageUrl,
+        });
+        if (qErr) throw qErr;
+
+        const { count } = await supabase
+          .from("coaching_mock_questions")
+          .select("*", { count: "exact", head: true })
+          .eq("mock_test_id", selectedChapterTest.id);
+
+        await supabase
+          .from("coaching_mock_tests")
+          .update({ questions_count: count || 0 })
+          .eq("id", selectedChapterTest.id);
+      }
+      refreshSelectedChapterTest(selectedChapterTest.id);
+      if (selectedChapter) refreshSelectedChapter(selectedChapter.id);
+    } catch (err: any) {
+      setError(err.message);
+      refreshSelectedChapterTest(selectedChapterTest.id);
+    }
+  };
+
+  const handleDeleteChapterTestQuestion = async (qId: string) => {
+    if (!selectedChapterTest || !window.confirm("Delete this question?")) return;
+
+    setSelectedChapterTest((prev: any) => ({
+      ...prev,
+      questions: (prev?.questions || []).filter((q: any) => q.id !== qId),
+      questions_count: Math.max(0, (prev?.questions_count || prev?.questions?.length || 1) - 1),
+    }));
+    setSuccess("Question deleted.");
+
+    try {
+      const { error: delErr } = await supabase.from("coaching_mock_questions").delete().eq("id", qId);
+      if (delErr) throw delErr;
+
+      const { count } = await supabase
+        .from("coaching_mock_questions")
+        .select("*", { count: "exact", head: true })
+        .eq("mock_test_id", selectedChapterTest.id);
+
+      await supabase
+        .from("coaching_mock_tests")
+        .update({ questions_count: count || 0 })
+        .eq("id", selectedChapterTest.id);
+
+      refreshSelectedChapterTest(selectedChapterTest.id);
+      if (selectedChapter) refreshSelectedChapter(selectedChapter.id);
+    } catch (err: any) {
+      setError("Failed to delete question: " + err.message);
+      refreshSelectedChapterTest(selectedChapterTest.id);
+    }
+  };
+
   const extractThumbnailFromUrl = (url: string) => {
     if (!url) return "";
     const ytMatch = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/i);
@@ -1339,6 +1760,7 @@ export function CoachingManager() {
 
     const currentVidId = editingVideoId;
     const vTitle = videoForm.title;
+    const vDesc = videoForm.description?.trim() || "";
     const vDuration = videoForm.duration;
     const vUrl = videoForm.url || "https://www.w3schools.com/html/mov_bbb.mp4";
     const vThumbnailUrl = videoForm.thumbnailUrl?.trim() || extractThumbnailFromUrl(vUrl);
@@ -1349,7 +1771,7 @@ export function CoachingManager() {
         ...prev,
         videos: (prev?.videos || []).map((v: any) =>
           v.id === currentVidId
-            ? { ...v, title: vTitle, duration: vDuration, url: vUrl, thumbnail_url: vThumbnailUrl, is_free_preview: vIsFreePreview }
+            ? { ...v, title: vTitle, description: vDesc, duration: vDuration, url: vUrl, thumbnail_url: vThumbnailUrl, is_free_preview: vIsFreePreview }
             : vIsFreePreview
             ? { ...v, is_free_preview: false }
             : v
@@ -1362,6 +1784,7 @@ export function CoachingManager() {
         id: vidId,
         chapter_id: selectedChapter.id,
         title: vTitle,
+        description: vDesc,
         duration: vDuration,
         url: vUrl,
         thumbnail_url: vThumbnailUrl,
@@ -1380,7 +1803,7 @@ export function CoachingManager() {
 
     setIsAddingVideo(false);
     setEditingVideoId(null);
-    setVideoForm({ id: "", title: "", duration: "15:00", url: "", thumbnailUrl: "", isFreePreview: false });
+    setVideoForm({ id: "", title: "", description: "", duration: "15:00", url: "", thumbnailUrl: "", isFreePreview: false });
 
     try {
       if (vIsFreePreview) {
@@ -1392,6 +1815,7 @@ export function CoachingManager() {
           .from("coaching_videos")
           .update({
             title: vTitle,
+            description: vDesc,
             duration: vDuration,
             url: vUrl,
             thumbnail_url: vThumbnailUrl,
@@ -1405,6 +1829,7 @@ export function CoachingManager() {
           id: vidId,
           chapter_id: selectedChapter.id,
           title: vTitle,
+          description: vDesc,
           duration: vDuration,
           url: vUrl,
           thumbnail_url: vThumbnailUrl,
@@ -1449,22 +1874,24 @@ export function CoachingManager() {
     }
 
     const currentNoteId = editingNoteId;
-    const nTitle = noteForm.title.trim() || "Revision Note";
+    const nTitle = noteForm.title.trim() || "Study Material";
+    const nDesc = noteForm.description?.trim() || "";
     const nSize = noteForm.size || "1.0 MB";
     const nPdf = noteForm.pdfUrl;
 
     if (currentNoteId) {
       setSelectedChapter((prev: any) => ({
         ...prev,
-        notes: (prev?.notes || []).map((n: any) => (n.id === currentNoteId ? { ...n, title: nTitle, size: nSize, pdf_url: nPdf } : n)),
+        notes: (prev?.notes || []).map((n: any) => (n.id === currentNoteId ? { ...n, title: nTitle, description: nDesc, size: nSize, pdf_url: nPdf } : n)),
       }));
-      setSuccess("Revision note updated successfully.");
+      setSuccess("Study material updated successfully.");
     } else {
       const noteId = noteForm.id || `n-${Math.random().toString(36).substr(2, 9)}`;
       const newNote = {
         id: noteId,
         chapter_id: selectedChapter.id,
         title: nTitle,
+        description: nDesc,
         size: nSize,
         pdf_url: nPdf,
         is_bookmarked: false,
@@ -1473,18 +1900,18 @@ export function CoachingManager() {
         ...prev,
         notes: [...(prev?.notes || []), newNote],
       }));
-      setSuccess("Revision notes added.");
+      setSuccess("Study material added.");
     }
 
     setIsAddingNote(false);
     setEditingNoteId(null);
-    setNoteForm({ id: "", title: "", size: "1.5 MB", pdfUrl: "" });
+    setNoteForm({ id: "", title: "", description: "", size: "1.5 MB", pdfUrl: "" });
 
     try {
       if (currentNoteId) {
         const { error: nErr } = await supabase
           .from("coaching_notes")
-          .update({ title: nTitle, size: nSize, pdf_url: nPdf })
+          .update({ title: nTitle, description: nDesc, size: nSize, pdf_url: nPdf })
           .eq("id", currentNoteId);
         if (nErr) throw nErr;
       } else {
@@ -1493,6 +1920,7 @@ export function CoachingManager() {
           id: noteId,
           chapter_id: selectedChapter.id,
           title: nTitle,
+          description: nDesc,
           size: nSize,
           pdf_url: nPdf,
           is_bookmarked: false,
@@ -2231,17 +2659,18 @@ export function CoachingManager() {
     setIsImporting(true);
 
     try {
-      if (bulkTarget === "mock") {
-        if (!selectedMockTest) throw new Error("No mock test selected.");
+      if (bulkTarget === "mock" || bulkTarget === "chapter-test") {
+        const targetTest = bulkTarget === "mock" ? selectedMockTest : selectedChapterTest;
+        if (!targetTest) throw new Error("No test selected.");
 
         const rowsToInsert = parsedQuestions.map(q => ({
-          mock_test_id: selectedMockTest.id,
+          mock_test_id: targetTest.id,
           question: q.question,
           options: q.options,
           correct_answer: q.correctAnswer,
           explanation: q.explanation,
           topic: q.topic,
-          subject: selectedExam?.subjects?.[0]?.name || "General",
+          subject: selectedSubject?.name || selectedExam?.subjects?.[0]?.name || "General",
           image_url: q.imageUrl || null,
         }));
 
@@ -2251,15 +2680,20 @@ export function CoachingManager() {
         const { count } = await supabase
           .from("coaching_mock_questions")
           .select("*", { count: "exact", head: true })
-          .eq("mock_test_id", selectedMockTest.id);
+          .eq("mock_test_id", targetTest.id);
 
         await supabase
           .from("coaching_mock_tests")
           .update({ questions_count: count || rowsToInsert.length })
-          .eq("id", selectedMockTest.id);
+          .eq("id", targetTest.id);
 
-        await refreshSelectedMockTest(selectedMockTest.id);
-        setSuccess(`Imported ${rowsToInsert.length} questions into "${selectedMockTest.name}"!`);
+        if (bulkTarget === "mock") {
+          await refreshSelectedMockTest(targetTest.id);
+        } else {
+          await refreshSelectedChapterTest(targetTest.id);
+          if (selectedChapter) await refreshSelectedChapter(selectedChapter.id);
+        }
+        setSuccess(`Imported ${rowsToInsert.length} questions into "${targetTest.name}"!`);
       } else {
         if (!selectedChapter) throw new Error("No chapter selected.");
 
@@ -2479,9 +2913,15 @@ export function CoachingManager() {
                   <SyllabusTab
                     selectedExam={selectedExam}
                     selectedSubject={selectedSubject}
-                    setSelectedSubject={setSelectedSubject}
+                    setSelectedSubject={(sub) => {
+                      setSelectedSubject(sub);
+                      setSelectedChapterTest(null);
+                    }}
                     selectedChapter={selectedChapter}
-                    setSelectedChapter={setSelectedChapter}
+                    setSelectedChapter={(ch) => {
+                      setSelectedChapter(ch);
+                      setSelectedChapterTest(null);
+                    }}
                     refreshSelectedChapter={refreshSelectedChapter}
                     subjectForm={subjectForm}
                     setSubjectForm={setSubjectForm}
@@ -2501,6 +2941,15 @@ export function CoachingManager() {
                     onAddChapter={handleAddChapter}
                     onDeleteChapter={handleDeleteChapter}
                     onMoveChapter={handleMoveChapter}
+                    topicForm={topicForm}
+                    setTopicForm={setTopicForm}
+                    editingTopicId={editingTopicId}
+                    setEditingTopicId={setEditingTopicId}
+                    isAddingTopic={isAddingTopic}
+                    setIsAddingTopic={setIsAddingTopic}
+                    onAddTopic={handleAddTopic}
+                    onDeleteTopic={handleDeleteTopic}
+                    onMoveTopic={handleMoveTopic}
                     videoForm={videoForm}
                     setVideoForm={setVideoForm}
                     editingVideoId={editingVideoId}
@@ -2518,6 +2967,32 @@ export function CoachingManager() {
                     setIsAddingNote={setIsAddingNote}
                     onAddNote={handleAddNote}
                     onDeleteNote={handleDeleteNote}
+                    chapterTestForm={chapterTestForm}
+                    setChapterTestForm={setChapterTestForm}
+                    editingChapterTestId={editingChapterTestId}
+                    setEditingChapterTestId={setEditingChapterTestId}
+                    isAddingChapterTest={isAddingChapterTest}
+                    setIsAddingChapterTest={setIsAddingChapterTest}
+                    selectedChapterTest={selectedChapterTest}
+                    setSelectedChapterTest={setSelectedChapterTest}
+                    refreshSelectedChapterTest={refreshSelectedChapterTest}
+                    onAddChapterTest={handleAddChapterTest}
+                    onDeleteChapterTest={handleDeleteChapterTest}
+                    onMoveChapterTest={handleMoveChapterTest}
+                    questionForm={questionForm}
+                    setQuestionForm={setQuestionForm}
+                    editingQuestionId={editingQuestionId}
+                    setEditingQuestionId={setEditingQuestionId}
+                    isAddingQuestion={isAddingQuestion}
+                    setIsAddingQuestion={setIsAddingQuestion}
+                    onAddChapterTestQuestion={handleAddChapterTestQuestion}
+                    onDeleteChapterTestQuestion={handleDeleteChapterTestQuestion}
+                    onDownloadTemplate={handleDownloadTemplate}
+                    onOpenBulkChapterTest={() => {
+                      setBulkTarget("chapter-test");
+                      setParsedQuestions([]);
+                      setBulkModalOpen(true);
+                    }}
                     practiceForm={practiceForm}
                     setPracticeForm={setPracticeForm}
                     editingPracticeId={editingPracticeId}
@@ -2636,7 +3111,13 @@ export function CoachingManager() {
         open={bulkModalOpen}
         onClose={() => setBulkModalOpen(false)}
         bulkTarget={bulkTarget}
-        targetName={bulkTarget === "mock" ? selectedMockTest?.name || "" : selectedChapter?.name || ""}
+        targetName={
+          bulkTarget === "mock"
+            ? selectedMockTest?.name || ""
+            : bulkTarget === "chapter-test"
+            ? selectedChapterTest?.name || ""
+            : selectedChapter?.name || ""
+        }
         bulkFileName={bulkFileName}
         parsedQuestions={parsedQuestions}
         isImporting={isImporting}

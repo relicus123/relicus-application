@@ -30,9 +30,16 @@ export interface ChapterFormState {
   name: string;
 }
 
+export interface TopicFormState {
+  id: string;
+  title: string;
+  description: string;
+}
+
 export interface VideoFormState {
   id: string;
   title: string;
+  description: string;
   duration: string;
   url: string;
   thumbnailUrl: string;
@@ -42,8 +49,18 @@ export interface VideoFormState {
 export interface NoteFormState {
   id: string;
   title: string;
+  description: string;
   size: string;
   pdfUrl: string;
+}
+
+export interface ChapterTestFormState {
+  id: string;
+  name: string;
+  description: string;
+  durationHours: number;
+  durationMinutes: number;
+  isProctored: boolean;
 }
 
 export interface PracticeFormState {

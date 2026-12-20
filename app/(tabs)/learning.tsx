@@ -28,6 +28,7 @@ import { BentoCard } from "../../components/BentoCard";
 import { GlossyMeshBackdrop } from "../../components/GlossyMeshBackdrop";
 import { CategoryCardSkeleton } from "../../components/Skeleton";
 import { toTitleCase } from "../../constants/coaching/examFormatter";
+import { checkHasExamAccess } from "../../constants/coaching/examHelpers";
 
 export default function LearningScreen() {
   const router = useRouter();
@@ -38,7 +39,9 @@ export default function LearningScreen() {
     setSelectedExam,
     isLoading,
     userAllowedCategoryIds,
+    userEnrollments,
     fetchUserCategoryAccess,
+    fetchUserEnrollment,
   } = useCoachingStore();
   const currentUser = useAuthStore((s) => s.currentUser);
   const isAdmin = currentUser?.role === "admin";
@@ -72,12 +75,33 @@ export default function LearningScreen() {
     }));
   };
 
-  const handleSelectExam = (examType: string) => {
+  const handleSelectExam = async (exam: any) => {
+    const examType = exam.id;
     setSelectedExam(examType);
-    router.push({
-      pathname: "/coaching/exam-info" as any,
-      params: { examType },
+
+    let enrollmentStatus = userEnrollments[examType]?.status;
+    if (!enrollmentStatus) {
+      enrollmentStatus = await fetchUserEnrollment(examType, false);
+    }
+
+    const hasAccess = checkHasExamAccess({
+      role: currentUser?.role,
+      examCategoryId: exam.category_id || exam.categoryId,
+      userAllowedCategoryIds,
+      enrollmentStatus,
     });
+
+    if (hasAccess) {
+      router.push({
+        pathname: "/coaching/dashboard" as any,
+        params: { examType, initialTab: "chapters" },
+      });
+    } else {
+      router.push({
+        pathname: "/coaching/exam-info" as any,
+        params: { examType },
+      });
+    }
   };
 
   const filteredExams = useMemo(() => {
@@ -324,7 +348,7 @@ export default function LearningScreen() {
                               <TouchableOpacity
                                 key={examType}
                                 activeOpacity={0.82}
-                                onPress={() => handleSelectExam(examType)}
+                                onPress={() => handleSelectExam(exam)}
                                 style={styles.examItemShell}
                               >
                                 <LinearGradient

@@ -17,7 +17,6 @@ import {
   ArrowRight,
   Check,
   Info,
-  List,
   Star,
   Briefcase,
   X,
@@ -25,14 +24,14 @@ import {
   Calendar,
   Layers,
   Video,
-  FileText,
-  MessageSquare,
-  Award,
   BookOpen,
   Lock,
   CheckCircle2,
   Clock,
   ShieldAlert,
+  ChevronDown,
+  ChevronUp,
+  Bell,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../lib/supabase";
@@ -44,11 +43,13 @@ import { GlossyMeshBackdrop } from "../../components/GlossyMeshBackdrop";
 import { useAuthStore } from "../../store/auth.store";
 import { useCoachingStore } from "../../store/coaching.store";
 import { toTitleCase } from "../../constants/coaching/examFormatter";
+import { checkHasExamAccess } from "../../constants/coaching/examHelpers";
 
 export default function ExamInfoScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const examType = params.examType as string;
+  const viewInfo = params.viewInfo === "1";
 
   const {
     exams,
@@ -57,6 +58,8 @@ export default function ExamInfoScreen() {
     requestCourseEnrollment,
     userAllowedCategoryIds,
     fetchUserCategoryAccess,
+    announcementsByExam,
+    fetchExamDashboard,
   } = useCoachingStore();
   const currentUser = useAuthStore((s) => s.currentUser);
   const cachedExam = exams.find((e) => e.id === examType);
@@ -65,12 +68,17 @@ export default function ExamInfoScreen() {
   const [loading, setLoading] = useState(!cachedExam);
   const [refreshing, setRefreshing] = useState(false);
   const [isRequestingAccess, setIsRequestingAccess] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
 
   const enrollmentStatus = userEnrollments[examType]?.status || "none";
-  const isAdmin = currentUser?.role === "admin";
   const examCategoryId = exam?.category_id || exam?.categoryId;
-  const hasCategoryAccess = Boolean(examCategoryId && userAllowedCategoryIds.includes(examCategoryId));
-  const hasAccess = isAdmin || hasCategoryAccess || enrollmentStatus === "active";
+  const hasAccess = checkHasExamAccess({
+    role: currentUser?.role,
+    examCategoryId,
+    userAllowedCategoryIds,
+    enrollmentStatus,
+  });
+  const announcements = announcementsByExam[examType] || [];
 
   // Review Modal State
   const [showReviewModal, setShowReviewModal] = useState(false);
@@ -96,20 +104,57 @@ export default function ExamInfoScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchUserEnrollment(examType, false);
-      fetchUserCategoryAccess(false);
-      if (!exam && !cachedExam) {
-        fetchExam();
-      } else if (cachedExam && !exam) {
-        setExam(cachedExam);
-        setLoading(false);
+      let active = true;
+
+      async function verifyAndLoad() {
+        const [freshEnroll, freshCats] = await Promise.all([
+          fetchUserEnrollment(examType, true),
+          fetchUserCategoryAccess(false),
+        ]);
+
+        if (!active) return;
+
+        const targetExam = exam || cachedExam;
+        const freshHasAccess = checkHasExamAccess({
+          role: currentUser?.role,
+          examCategoryId: targetExam?.category_id || targetExam?.categoryId,
+          userAllowedCategoryIds: freshCats,
+          enrollmentStatus: freshEnroll,
+        });
+
+        if (!viewInfo && freshHasAccess) {
+          router.replace({
+            pathname: "/coaching/dashboard" as any,
+            params: { examType, initialTab: "chapters" },
+          });
+          return;
+        }
+
+        if (!exam && !cachedExam) {
+          fetchExam();
+        } else if (cachedExam && !exam) {
+          setExam(cachedExam);
+          setLoading(false);
+        }
+
+        fetchExamDashboard(examType, false);
       }
-    }, [examType, cachedExam, exam, fetchExam, fetchUserEnrollment, fetchUserCategoryAccess])
+
+      verifyAndLoad();
+      return () => {
+        active = false;
+      };
+    }, [examType, cachedExam, exam, viewInfo, currentUser?.role, fetchExam, fetchUserEnrollment, fetchUserCategoryAccess, fetchExamDashboard, router])
   );
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([fetchExam(), fetchUserEnrollment(examType), fetchUserCategoryAccess()]);
+    await Promise.all([
+      fetchExam(),
+      fetchUserEnrollment(examType, true),
+      fetchUserCategoryAccess(true),
+      fetchExamDashboard(examType, true),
+    ]);
     setRefreshing(false);
   };
 
@@ -137,7 +182,7 @@ export default function ExamInfoScreen() {
   const handleStart = () => {
     router.push({
       pathname: "/coaching/dashboard" as any,
-      params: { examType },
+      params: { examType, initialTab: "chapters" },
     });
   };
 
@@ -377,99 +422,28 @@ export default function ExamInfoScreen() {
             </View>
           )}
 
-          {/* About The Exam Card */}
-          <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
-            <View className="flex-row items-center gap-2.5 mb-2.5">
-              <View className="w-8 h-8 rounded-xl bg-primary/10 items-center justify-center">
-                <Info size={16} color="#1C4966" />
-              </View>
-              <Typography variant="heading" weight="bold" color="primary" className="text-base">
-                About the Exam
-              </Typography>
-            </View>
-
-            <Typography color="secondary" className="leading-relaxed text-sm">
-              {examOverview || "A state-level entrance examination for admission to undergraduate engineering and other professional courses. Comprehensive preparation course covering all sectional chapters, video lectures, and practice mock tests."}
-            </Typography>
-
-            {exam.next_exam_date && (
-              <View className="flex-row items-center justify-between mt-3 p-3 rounded-xl bg-surface-secondary/70 border border-border-subtle">
-                <Typography variant="caption" weight="medium" color="secondary">Upcoming Target Date</Typography>
-                <Typography variant="caption" weight="bold" color="primary">{exam.next_exam_date}</Typography>
-              </View>
-            )}
-          </BentoCard>
-
-          {/* Preparation Modules Included (Clean 2x2 Grid) */}
-          <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
-            <Typography variant="heading" weight="bold" color="primary" className="text-base mb-3">
-              Preparation Modules Included
-            </Typography>
-            <View className="flex-row flex-wrap gap-2.5">
-              <View className="w-[48%] flex-row items-center gap-2.5 bg-surface-secondary/60 p-3 rounded-xl border border-border-subtle/60">
-                <View className="w-8 h-8 rounded-lg bg-primary/10 items-center justify-center">
-                  <Video size={15} color="#1C4966" />
+          {/* Configurable Announcements / Notices Slot */}
+          {announcements.length > 0 && (
+            <BentoCard variant="secondary" padding="md" className="border border-border-subtle bg-white shadow-xs">
+              <View className="flex-row items-center justify-between mb-2">
+                <View className="flex-row items-center gap-2">
+                  <Bell size={15} color="#1C4966" />
+                  <Typography variant="heading" weight="bold" color="primary" className="text-sm">
+                    Latest Updates
+                  </Typography>
                 </View>
-                <View className="flex-1">
-                  <Typography weight="bold" color="primary" className="text-xs">Video Lessons</Typography>
-                  <Typography variant="caption" color="secondary" className="text-[10px]">Lectures</Typography>
+                <View className="bg-primary/10 px-2 py-0.5 rounded-full">
+                  <Typography variant="caption" weight="bold" color="primary" className="text-[10px]">
+                    {announcements.length}
+                  </Typography>
                 </View>
-              </View>
-
-              <View className="w-[48%] flex-row items-center gap-2.5 bg-surface-secondary/60 p-3 rounded-xl border border-border-subtle/60">
-                <View className="w-8 h-8 rounded-lg bg-primary/10 items-center justify-center">
-                  <Award size={15} color="#1C4966" />
-                </View>
-                <View className="flex-1">
-                  <Typography weight="bold" color="primary" className="text-xs">Mock Tests</Typography>
-                  <Typography variant="caption" color="secondary" className="text-[10px]">CBT Series</Typography>
-                </View>
-              </View>
-
-              <View className="w-[48%] flex-row items-center gap-2.5 bg-surface-secondary/60 p-3 rounded-xl border border-border-subtle/60">
-                <View className="w-8 h-8 rounded-lg bg-primary/10 items-center justify-center">
-                  <FileText size={15} color="#1C4966" />
-                </View>
-                <View className="flex-1">
-                  <Typography weight="bold" color="primary" className="text-xs">Revision Notes</Typography>
-                  <Typography variant="caption" color="secondary" className="text-[10px]">PDF Summary</Typography>
-                </View>
-              </View>
-
-              <View className="w-[48%] flex-row items-center gap-2.5 bg-surface-secondary/60 p-3 rounded-xl border border-border-subtle/60">
-                <View className="w-8 h-8 rounded-lg bg-primary/10 items-center justify-center">
-                  <MessageSquare size={15} color="#1C4966" />
-                </View>
-                <View className="flex-1">
-                  <Typography weight="bold" color="primary" className="text-xs">Doubt Desk</Typography>
-                  <Typography variant="caption" color="secondary" className="text-[10px]">Faculty Help</Typography>
-                </View>
-              </View>
-            </View>
-          </BentoCard>
-
-          {/* Eligibility Criteria (Clean Card List) */}
-          {eligibility.length > 0 && (
-            <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
-              <View className="flex-row items-center gap-2.5 mb-3">
-                <View className="w-8 h-8 rounded-xl bg-emerald-50 items-center justify-center">
-                  <Check size={16} color="#059669" strokeWidth={2.5} />
-                </View>
-                <Typography variant="heading" weight="bold" color="primary" className="text-base">
-                  Eligibility Criteria
-                </Typography>
               </View>
               <View className="gap-2">
-                {eligibility.map((crit: string, idx: number) => (
-                  <View
-                    key={idx}
-                    className="flex-row items-start gap-2.5 p-2.5 rounded-xl bg-surface-secondary/40 border border-border-subtle/50"
-                  >
-                    <View className="w-4 h-4 rounded-full bg-emerald-500/15 items-center justify-center mt-0.5">
-                      <Check size={10} color="#059669" strokeWidth={3} />
-                    </View>
-                    <Typography color="secondary" className="flex-1 text-xs leading-relaxed font-medium">
-                      {crit}
+                {announcements.slice(0, 3).map((ann: any) => (
+                  <View key={ann.id} className="p-2.5 bg-surface-secondary/50 rounded-xl border border-border-subtle/70">
+                    <Typography weight="bold" color="primary" className="text-xs mb-0.5">{ann.title}</Typography>
+                    <Typography variant="caption" color="secondary" className="text-[11px] leading-relaxed">
+                      {ann.content}
                     </Typography>
                   </View>
                 ))}
@@ -477,95 +451,159 @@ export default function ExamInfoScreen() {
             </BentoCard>
           )}
 
-          {/* Syllabus Highlights (Clean Wrapped Chips) */}
-          {syllabusHighlights.length > 0 && (
-            <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
-              <View className="flex-row items-center gap-2.5 mb-3">
-                <View className="w-8 h-8 rounded-xl bg-indigo-50 items-center justify-center">
-                  <BookOpen size={16} color="#4338CA" />
-                </View>
-                <Typography variant="heading" weight="bold" color="primary" className="text-base">
-                  Syllabus Highlights
-                </Typography>
+          {/* Minimal About The Exam Card */}
+          <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
+            <View className="flex-row items-center gap-2.5 mb-2">
+              <View className="w-8 h-8 rounded-xl bg-primary/10 items-center justify-center">
+                <Info size={16} color="#1C4966" />
               </View>
-              <View className="flex-row flex-wrap gap-2">
-                {syllabusHighlights.map((topic: string, idx: number) => {
-                  const cleanTopic = topic.replace(/^[•\s\-\*]+/, "").trim();
-                  return (
-                    <View
-                      key={idx}
-                      className="bg-indigo-50/70 border border-indigo-200/60 px-3 py-1.5 rounded-xl"
-                    >
-                      <Typography variant="caption" weight="medium" className="text-indigo-900 text-xs">
-                        {cleanTopic}
-                      </Typography>
-                    </View>
-                  );
-                })}
-              </View>
-            </BentoCard>
-          )}
+              <Typography variant="heading" weight="bold" color="primary" className="text-base">
+                About the Course
+              </Typography>
+            </View>
 
-          {/* Exam Pattern (Clean Sections) */}
-          {examPattern.length > 0 && (
-            <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
-              <View className="flex-row items-center gap-2.5 mb-3">
-                <View className="w-8 h-8 rounded-xl bg-primary/10 items-center justify-center">
-                  <Layers size={16} color="#1C4966" />
-                </View>
-                <Typography variant="heading" weight="bold" color="primary" className="text-base">
-                  Exam Pattern
-                </Typography>
-              </View>
-              <View className="gap-2.5">
-                {examPattern.map((pattern: any, idx: number) => (
-                  <View key={idx} className="bg-surface-secondary/70 rounded-xl p-3 border border-border-subtle">
-                    <Typography weight="bold" color="primary" className="text-xs mb-1.5">{pattern.section}</Typography>
-                    <View className="flex-row justify-between items-center bg-white py-1.5 px-3 rounded-lg border border-border-subtle">
-                      <View className="flex-row items-center gap-1.5">
-                        <Typography variant="caption" color="secondary">Questions:</Typography>
-                        <Typography variant="caption" weight="bold" color="primary">{pattern.questions}</Typography>
-                      </View>
-                      <View className="w-[1px] h-3 bg-border-subtle" />
-                      <View className="flex-row items-center gap-1.5">
-                        <Typography variant="caption" color="secondary">Marks:</Typography>
-                        <Typography variant="caption" weight="bold" color="primary">{pattern.marks}</Typography>
-                      </View>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            </BentoCard>
-          )}
+            <Typography color="secondary" className="leading-relaxed text-sm">
+              {examOverview || "Comprehensive structured preparation with chapter-wise topics, video lectures, study materials, and timed tests."}
+            </Typography>
+          </BentoCard>
 
-          {/* Career Opportunities (Clean 2-Column Badges) */}
-          {careers.length > 0 && (
-            <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
-              <View className="flex-row items-center gap-2.5 mb-3">
-                <View className="w-8 h-8 rounded-xl bg-amber-50 items-center justify-center">
-                  <Briefcase size={16} color="#D97706" />
+          {/* Compact Expandable Details (Eligibility, Syllabus, Pattern & Scope) */}
+          {(eligibility.length > 0 || syllabusHighlights.length > 0 || examPattern.length > 0 || careers.length > 0) && (
+            <View className="gap-3">
+              <TouchableOpacity
+                onPress={() => setShowMoreDetails((prev) => !prev)}
+                activeOpacity={0.8}
+                className="flex-row items-center justify-between bg-white/90 px-4 py-3.5 rounded-2xl border border-border-subtle shadow-xs"
+              >
+                <View className="flex-row items-center gap-2">
+                  <BookOpen size={15} color="#1C4966" />
+                  <Typography weight="bold" color="primary" className="text-xs">
+                    {showMoreDetails ? "Hide Course Details" : "View Eligibility, Syllabus & Scope"}
+                  </Typography>
                 </View>
-                <Typography variant="heading" weight="bold" color="primary" className="text-base">
-                  Career Scope & Opportunities
-                </Typography>
-              </View>
-              <View className="flex-row flex-wrap gap-2">
-                {careers.map((op: string, idx: number) => {
-                  const cleanCareer = op.replace(/^[•\s\-\*]+/, "").trim();
-                  return (
-                    <View
-                      key={idx}
-                      className="flex-row items-center gap-1.5 bg-amber-50/70 border border-amber-200/60 px-3 py-1.5 rounded-xl"
-                    >
-                      <View className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                      <Typography variant="caption" weight="medium" className="text-amber-950 text-xs">
-                        {cleanCareer}
-                      </Typography>
-                    </View>
-                  );
-                })}
-              </View>
-            </BentoCard>
+                {showMoreDetails ? <ChevronUp size={16} color="#1C4966" /> : <ChevronDown size={16} color="#1C4966" />}
+              </TouchableOpacity>
+
+              {showMoreDetails && (
+                <View className="gap-3.5">
+                  {eligibility.length > 0 && (
+                    <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
+                      <View className="flex-row items-center gap-2.5 mb-3">
+                        <View className="w-8 h-8 rounded-xl bg-emerald-50 items-center justify-center">
+                          <Check size={16} color="#059669" strokeWidth={2.5} />
+                        </View>
+                        <Typography variant="heading" weight="bold" color="primary" className="text-base">
+                          Eligibility Criteria
+                        </Typography>
+                      </View>
+                      <View className="gap-2">
+                        {eligibility.map((crit: string, idx: number) => (
+                          <View
+                            key={idx}
+                            className="flex-row items-start gap-2.5 p-2.5 rounded-xl bg-surface-secondary/40 border border-border-subtle/50"
+                          >
+                            <View className="w-4 h-4 rounded-full bg-emerald-500/15 items-center justify-center mt-0.5">
+                              <Check size={10} color="#059669" strokeWidth={3} />
+                            </View>
+                            <Typography color="secondary" className="flex-1 text-xs leading-relaxed font-medium">
+                              {crit}
+                            </Typography>
+                          </View>
+                        ))}
+                      </View>
+                    </BentoCard>
+                  )}
+
+                  {syllabusHighlights.length > 0 && (
+                    <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
+                      <View className="flex-row items-center gap-2.5 mb-3">
+                        <View className="w-8 h-8 rounded-xl bg-indigo-50 items-center justify-center">
+                          <BookOpen size={16} color="#4338CA" />
+                        </View>
+                        <Typography variant="heading" weight="bold" color="primary" className="text-base">
+                          Syllabus Highlights
+                        </Typography>
+                      </View>
+                      <View className="flex-row flex-wrap gap-2">
+                        {syllabusHighlights.map((topic: string, idx: number) => {
+                          const cleanTopic = topic.replace(/^[•\s\-\*]+/, "").trim();
+                          return (
+                            <View
+                              key={idx}
+                              className="bg-indigo-50/70 border border-indigo-200/60 px-3 py-1.5 rounded-xl"
+                            >
+                              <Typography variant="caption" weight="medium" className="text-indigo-900 text-xs">
+                                {cleanTopic}
+                              </Typography>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </BentoCard>
+                  )}
+
+                  {examPattern.length > 0 && (
+                    <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
+                      <View className="flex-row items-center gap-2.5 mb-3">
+                        <View className="w-8 h-8 rounded-xl bg-primary/10 items-center justify-center">
+                          <Layers size={16} color="#1C4966" />
+                        </View>
+                        <Typography variant="heading" weight="bold" color="primary" className="text-base">
+                          Exam Pattern
+                        </Typography>
+                      </View>
+                      <View className="gap-2.5">
+                        {examPattern.map((pattern: any, idx: number) => (
+                          <View key={idx} className="bg-surface-secondary/70 rounded-xl p-3 border border-border-subtle">
+                            <Typography weight="bold" color="primary" className="text-xs mb-1.5">{pattern.section}</Typography>
+                            <View className="flex-row justify-between items-center bg-white py-1.5 px-3 rounded-lg border border-border-subtle">
+                              <View className="flex-row items-center gap-1.5">
+                                <Typography variant="caption" color="secondary">Questions:</Typography>
+                                <Typography variant="caption" weight="bold" color="primary">{pattern.questions}</Typography>
+                              </View>
+                              <View className="w-[1px] h-3 bg-border-subtle" />
+                              <View className="flex-row items-center gap-1.5">
+                                <Typography variant="caption" color="secondary">Marks:</Typography>
+                                <Typography variant="caption" weight="bold" color="primary">{pattern.marks}</Typography>
+                              </View>
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+                    </BentoCard>
+                  )}
+
+                  {careers.length > 0 && (
+                    <BentoCard variant="secondary" padding="lg" className="border border-border-subtle bg-white shadow-xs">
+                      <View className="flex-row items-center gap-2.5 mb-3">
+                        <View className="w-8 h-8 rounded-xl bg-amber-50 items-center justify-center">
+                          <Briefcase size={16} color="#D97706" />
+                        </View>
+                        <Typography variant="heading" weight="bold" color="primary" className="text-base">
+                          Career Scope & Opportunities
+                        </Typography>
+                      </View>
+                      <View className="flex-row flex-wrap gap-2">
+                        {careers.map((op: string, idx: number) => {
+                          const cleanCareer = op.replace(/^[•\s\-\*]+/, "").trim();
+                          return (
+                            <View
+                              key={idx}
+                              className="flex-row items-center gap-1.5 bg-amber-50/70 border border-amber-200/60 px-3 py-1.5 rounded-xl"
+                            >
+                              <View className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                              <Typography variant="caption" weight="medium" className="text-amber-950 text-xs">
+                                {cleanCareer}
+                              </Typography>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </BentoCard>
+                  )}
+                </View>
+              )}
+            </View>
           )}
         </View>
       </ScrollView>

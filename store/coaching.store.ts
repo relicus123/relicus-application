@@ -381,9 +381,55 @@ export const useCoachingStore = create<CoachingStore>()(
           if (latestChapterRequestBySubject[subjectId] !== reqId) return;
 
           if (!error && data) {
-            const sortedChapters = [...(data || [])].sort(
-              (a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0)
-            );
+            const chapterIds = data.map((c: any) => c.id).filter(Boolean);
+            let topicsByChapter: Record<string, any[]> = {};
+            let testsByChapter: Record<string, any[]> = {};
+
+            if (chapterIds.length > 0) {
+              const [topicsRes, testsRes] = await Promise.allSettled([
+                supabase
+                  .from('coaching_topics')
+                  .select('*')
+                  .in('chapter_id', chapterIds),
+                supabase
+                  .from('coaching_mock_tests')
+                  .select('*, questions:coaching_mock_questions(id)')
+                  .in('chapter_id', chapterIds),
+              ]);
+
+              if (latestChapterRequestBySubject[subjectId] !== reqId) return;
+
+              if (topicsRes.status === 'fulfilled' && !topicsRes.value.error && topicsRes.value.data) {
+                topicsRes.value.data.forEach((t: any) => {
+                  const key = String(t.chapter_id);
+                  if (!topicsByChapter[key]) topicsByChapter[key] = [];
+                  topicsByChapter[key].push(t);
+                });
+              }
+
+              if (testsRes.status === 'fulfilled' && !testsRes.value.error && testsRes.value.data) {
+                testsRes.value.data.forEach((mt: any) => {
+                  const key = String(mt.chapter_id);
+                  if (!testsByChapter[key]) testsByChapter[key] = [];
+                  testsByChapter[key].push({
+                    ...mt,
+                    questions_count: mt.questions ? mt.questions.length : (mt.questions_count || 0),
+                  });
+                });
+              }
+            }
+
+            const sortByOrder = (arr: any[]) =>
+              [...(arr || [])].sort((a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0));
+
+            const sortedChapters = sortByOrder(data).map((ch: any) => ({
+              ...ch,
+              videos: sortByOrder(ch.videos || []),
+              notes: sortByOrder(ch.notes || []),
+              topics: sortByOrder(topicsByChapter[String(ch.id)] || []),
+              chapterTests: sortByOrder(testsByChapter[String(ch.id)] || []),
+            }));
+
             set((state) => ({
               chaptersBySubject: {
                 ...state.chaptersBySubject,

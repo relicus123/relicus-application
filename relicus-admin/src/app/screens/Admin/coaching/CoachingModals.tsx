@@ -20,7 +20,7 @@ import type { EmailBlastData } from "./types";
 interface BulkExcelModalProps {
   open: boolean;
   onClose: () => void;
-  bulkTarget: "mock" | "practice";
+  bulkTarget: "mock" | "practice" | "chapter-test";
   targetName: string;
   bulkFileName: string;
   parsedQuestions: any[];
@@ -54,7 +54,7 @@ export function BulkExcelModal({
               Bulk Import Questions via Excel / CSV
             </h3>
             <p className="text-xs text-slate-400">
-              Target ({bulkTarget === "mock" ? "Mock Test" : "Chapter Practice"}): <span className="font-bold text-teal-600">{targetName}</span>
+              Target ({bulkTarget === "mock" ? "Mock Test" : bulkTarget === "chapter-test" ? "Chapter Test" : "Chapter Practice"}): <span className="font-bold text-teal-600">{targetName}</span>
             </p>
           </div>
           <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400">

@@ -84,7 +84,7 @@ export function AdminOverview() {
     },
     {
       title: "Entrance Coaching",
-      desc: "Exams (CUET/JEE/NEET), Chapters, Mock Tests, Questions",
+      desc: "Psychology Exams (CUET PG / UGC-NET), Chapters, Topics & Tests",
       icon: GraduationCap,
       color: "from-teal-500 to-emerald-600",
       path: "/admin/coaching",

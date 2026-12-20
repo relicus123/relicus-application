@@ -44,7 +44,7 @@ export function ExamFormView({
             <input
               type="text"
               required
-              placeholder="e.g. JEE, NEET, EAMCET"
+              placeholder="e.g. CUET-PG-PSY, UGC-NET-PSY"
               value={examForm.id}
               onChange={e => setExamForm({ ...examForm, id: e.target.value.toUpperCase() })}
               className="w-full rounded-xl border p-2.5 text-xs bg-white dark:bg-slate-800"
